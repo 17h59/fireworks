@@ -428,6 +428,8 @@ fun ChatScreen(
             activeProvider = ui.activeProvider,
             providersWithKey = ui.providersWithKey,
             plan = ui.plan,
+            filter = ui.modelFilter,
+            onFilter = vm::setModelFilter,
             onSelect = { id ->
                 vm.setModel(id)
                 showModels = false

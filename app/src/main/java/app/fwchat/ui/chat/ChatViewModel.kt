@@ -8,6 +8,7 @@ import app.fwchat.domain.Chat
 import app.fwchat.domain.ChatEngine
 import app.fwchat.domain.ChatRepository
 import app.fwchat.domain.GenParams
+import app.fwchat.domain.ModelFilter
 import app.fwchat.domain.ModelInfo
 import app.fwchat.domain.ModelRepository
 import app.fwchat.domain.PlanInfo
@@ -67,6 +68,7 @@ data class ChatUiState(
     val providersWithKey: Set<Provider> = emptySet(),
     /** Plan Featherless en cache (contexte effectif dans le sélecteur). */
     val plan: PlanInfo? = null,
+    val modelFilter: ModelFilter = ModelFilter.ALL,
     val prompts: List<SystemPrompt> = emptyList(),
     /** Brouillon: id (bibliothèque) du prompt choisi, null = aucun. */
     val selectedPromptId: String? = null,
@@ -226,7 +228,7 @@ class ChatViewModel(
         }
         // Valeurs par défaut globales (réglages): une panne de lecture ne doit jamais casser l'écran.
         val defaults = settings.settings
-            .map { Defaults(it.defaultParams, it.defaultSystemPromptId, it.activeProvider, it.providersWithKey) }
+            .map { Defaults(it.defaultParams, it.defaultSystemPromptId, it.activeProvider, it.providersWithKey, it.modelFilter) }
             .distinctUntilChanged()
             .catch { emit(Defaults(AppDefaults.GEN_PARAMS, null)) }
             .onStart { emit(Defaults(AppDefaults.GEN_PARAMS, null)) }
@@ -247,6 +249,7 @@ class ChatViewModel(
         val promptId: String?,
         val activeProvider: Provider = Provider.FIREWORKS,
         val providersWithKey: Set<Provider> = emptySet(),
+        val modelFilter: ModelFilter = ModelFilter.ALL,
     )
 
     private data class ModelLists(val active: List<ModelInfo>, val owner: List<ModelInfo>, val plan: PlanInfo?)
@@ -273,6 +276,7 @@ class ChatViewModel(
                 models = e.models.active,
                 activeProvider = defaults.activeProvider,
                 providersWithKey = defaults.providersWithKey,
+                modelFilter = defaults.modelFilter,
                 plan = e.models.plan,
                 prompts = e.prompts,
                 selectedPromptId = d.prompt?.id,
@@ -302,6 +306,7 @@ class ChatViewModel(
             models = e.models.active,
             activeProvider = defaults.activeProvider,
             providersWithKey = defaults.providersWithKey,
+            modelFilter = defaults.modelFilter,
             plan = e.models.plan,
             prompts = e.prompts,
             promptName = chat?.systemPromptName,
@@ -539,6 +544,10 @@ class ChatViewModel(
     /** Mode actif (segment du sélecteur de modèle). Le brouillon suit; un chat existant garde son modèle. */
     fun setActiveProvider(provider: Provider) {
         scope.launch { runCatchingNotice { settings.setActiveProvider(provider) } }
+    }
+
+    fun setModelFilter(filter: ModelFilter) {
+        scope.launch { runCatchingNotice { settings.setModelFilter(filter) } }
     }
 
     /** Modèle: brouillon = en mémoire; chat existant = `updateChatSettings`. Toujours modifiable. */

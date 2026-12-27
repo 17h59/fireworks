@@ -113,6 +113,7 @@ class FakeSettingsRepo(
     override suspend fun setDefaultSystemPrompt(promptId: String?) {
         state.value = state.value.copy(defaultSystemPromptId = promptId)
     }
+    override suspend fun setModelFilter(filter: app.fwchat.domain.ModelFilter) { state.value = state.value.copy(modelFilter = filter) }
     override suspend fun setDefaultParams(params: GenParams) { state.value = state.value.copy(defaultParams = params) }
 }
 

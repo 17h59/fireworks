@@ -326,7 +326,7 @@ class KeyUiTest {
     private fun picker(vararg keys: Provider) = content {
         ModelPickerSheet(
             models = nanoModels(), selectedId = nanoModels().first().id, activeProvider = nano, providersWithKey = keys.toSet(),
-            plan = null, onSelect = {}, onSwitchProvider = {}, onRefresh = { Result.success(Unit) }, onDismiss = {},
+            plan = null, filter = app.fwchat.domain.ModelFilter.ALL, onFilter = {}, onSelect = {}, onSwitchProvider = {}, onRefresh = { Result.success(Unit) }, onDismiss = {},
         )
     }
 

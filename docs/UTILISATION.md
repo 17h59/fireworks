@@ -94,6 +94,14 @@ modèles et le modèle par défaut des nouveaux chats.
 - **Compte NanoGPT** : quand NanoGPT est actif, Réglages affiche ton quota de tokens (utilisé, restant, date de remise à zéro)
   puis ton solde.
 
+## Trouver un modèle
+
+- **Filtre** sous la recherche : **Tous**, **Non censurés** ou **Standard**. Il se combine avec la recherche et reste
+  mémorisé. Il est **indicatif** : les services ne disent pas en général si un modèle est censuré. L'app se fie à la
+  catégorie donnée par NanoGPT et, ailleurs, aux noms (« uncensored », « abliterated », « heretic », « dolphin »…). Un
+  modèle peu censuré sans nom parlant reste donc dans **Standard**.
+- **Appui long** sur un modèle : sa fiche, avec le nom et l'identifiant complets (copiable), le service, le contexte, le coût.
+
 ## Coûts (Fireworks et NanoGPT)
 
 - `$` → `$$$$` à côté des modèles : coût relatif d'utilisation, d'après les prix publics de Fireworks

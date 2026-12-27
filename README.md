@@ -36,6 +36,7 @@ paramètres de génération, raisonnement visible, coûts.
   signalés, quota de la semaine et solde dans les Réglages.
 
 **Modèles et prompts**
+- Filtre **non censurés / standard** (indicatif, d'après les noms) et fiche complète d'un modèle par appui long.
 - Liste des modèles rechargée au démarrage et à chaque erreur liée aux modèles ; **modèle par défaut** pour chaque nouveau chat.
 - **Prompts système illimités**, un par défaut ; choisis au début d'une discussion puis **figés** : un chat
   garde pour toujours le prompt avec lequel il a démarré (ou l'absence de prompt).

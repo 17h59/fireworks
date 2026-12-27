@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.fwchat.domain.ChatRepository
 import app.fwchat.domain.GenParams
+import app.fwchat.domain.ModelFilter
 import app.fwchat.domain.ModelInfo
 import app.fwchat.domain.ModelRepository
 import app.fwchat.domain.PlanInfo
@@ -62,6 +63,7 @@ data class SettingsUiState(
     val plan: PlanInfo? = null,
     val planLoading: Boolean = false,
     val planError: String? = null,
+    val modelFilter: ModelFilter = ModelFilter.ALL,
 )
 
 /** Événements ponctuels (snackbar, navigation). */
@@ -118,6 +120,7 @@ class SettingsViewModel(
             plan = plan,
             planLoading = l.planLoading,
             planError = l.planError,
+            modelFilter = s.modelFilter,
             defaultModelId = s.defaultModelId,
             models = ms,
             // Un défaut dont le prompt a disparu vaut « aucun » (remis à zéro en base par l'init).
@@ -308,6 +311,10 @@ class SettingsViewModel(
     }
 
     // ------------------------------------------------------------------ modèle et prompt par défaut
+
+    fun setModelFilter(filter: ModelFilter) {
+        viewModelScope.launch { settings.setModelFilter(filter) }
+    }
 
     /** Modèle par défaut du fournisseur ACTIF; avertit si le modèle est verrouillé ou hors plan. */
     fun setDefaultModel(modelId: String) {

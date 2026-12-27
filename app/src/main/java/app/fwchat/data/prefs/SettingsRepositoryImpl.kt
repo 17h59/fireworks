@@ -12,6 +12,7 @@ import app.fwchat.data.encodeParams
 import app.fwchat.domain.AppDefaults
 import app.fwchat.domain.AppSettings
 import app.fwchat.domain.GenParams
+import app.fwchat.domain.ModelFilter
 import app.fwchat.domain.Provider
 import app.fwchat.domain.SettingsRepository
 import kotlinx.coroutines.CancellationException
@@ -45,6 +46,7 @@ class SettingsRepositoryImpl(
                 activeProvider = active,
                 providersWithKey = withKey,
                 defaultModelIds = models,
+                modelFilter = p[MODEL_FILTER]?.let { f -> ModelFilter.entries.firstOrNull { it.name == f } } ?: ModelFilter.ALL,
             )
         }
 
@@ -152,12 +154,17 @@ class SettingsRepositoryImpl(
         dataStore.edit { it[DEFAULT_PARAMS] = encodeParams(params) }
     }
 
+    override suspend fun setModelFilter(filter: ModelFilter) {
+        dataStore.edit { it[MODEL_FILTER] = filter.name }
+    }
+
     private fun store(provider: Provider): SecretStore =
         secretStores[provider] ?: throw IllegalStateException("Pas de stockage de clé pour $provider")
 
     private companion object {
         val DEFAULT_SYSTEM_PROMPT_ID = stringPreferencesKey("default_system_prompt_id")
         val DEFAULT_PARAMS = stringPreferencesKey("default_params_json")
+        val MODEL_FILTER = stringPreferencesKey("model_filter")
         val ACTIVE_PROVIDER = stringPreferencesKey("active_provider")
 
         // Clés historiques conservées pour Fireworks (migration transparente).

@@ -1,8 +1,13 @@
 package app.fwchat.ui.common
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,6 +28,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.fwchat.data.net.toUserMessage
 import app.fwchat.domain.FireworksException
+import app.fwchat.domain.ModelFilter
 import app.fwchat.domain.ModelInfo
 import app.fwchat.domain.PlanInfo
 import app.fwchat.domain.Provider
@@ -69,9 +76,10 @@ private const val SEARCH_DEBOUNCE_MS = 150L
  * compte ~7 500. La feuille ne se ferme pas toute seule: l'appelant doit réagir à [onSelect] (en général fermer).
  *
  * @param models modèles du fournisseur ACTIF ([activeProvider]), dans l'ordre du dépôt.
+ * @param filter censure: tous, non censurés ou standard (mémorisé par l'appelant).
  * @param selectedId id complet du modèle courant (peut être absent de [models]).
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ModelPickerSheet(
     models: List<ModelInfo>,
@@ -79,6 +87,8 @@ fun ModelPickerSheet(
     activeProvider: Provider,
     providersWithKey: Set<Provider>,
     plan: PlanInfo?,
+    filter: ModelFilter,
+    onFilter: (ModelFilter) -> Unit,
     onSelect: (String) -> Unit,
     onSwitchProvider: (Provider) -> Unit,
     onRefresh: suspend () -> Result<Unit>,
@@ -91,11 +101,13 @@ fun ModelPickerSheet(
 
     // Filtrage hors du thread principal; la première page (requête vide) n'attend pas le debounce.
     var page by remember { mutableStateOf<ModelPage?>(null) }
-    LaunchedEffect(models, query) {
+    LaunchedEffect(models, query, filter) {
         if (query.isNotBlank()) delay(SEARCH_DEBOUNCE_MS)
-        page = withContext(Dispatchers.Default) { pageModels(models, query) }
+        page = withContext(Dispatchers.Default) { pageModels(models, query, filter = filter) }
     }
     val shown = page
+    // Fiche ouverte par un appui long: id seulement, le modèle peut disparaître de la liste entre-temps.
+    var detailsId by rememberSaveable { mutableStateOf<String?>(null) }
     val missingSelected = selectedId != null &&
         Provider.fromModelId(selectedId) == activeProvider && models.none { it.id == selectedId }
 
@@ -152,6 +164,14 @@ fun ModelPickerSheet(
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             )
+            FlowRow(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ModelFilter.entries.forEach { f ->
+                    FilterChip(selected = f == filter, onClick = { onFilter(f) }, label = { Text(f.label) })
+                }
+            }
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
                 if (missingSelected && query.isBlank()) {
                     item(key = "missing") {
@@ -159,6 +179,7 @@ fun ModelPickerSheet(
                             title = shortModelName(selectedId),
                             subtitle = "Indisponible dans la liste actuelle",
                             onClick = { onSelect(selectedId) },
+                            onLongClick = { detailsId = selectedId },
                         )
                     }
                 }
@@ -169,6 +190,7 @@ fun ModelPickerSheet(
                             plan = plan,
                             selected = m.id == selectedId,
                             onClick = { onSelect(m.id) },
+                            onLongClick = { detailsId = m.id },
                         )
                     }
                     if (shown.truncated) {
@@ -183,12 +205,19 @@ fun ModelPickerSheet(
                     }
                     if (shown.items.isEmpty()) {
                         item(key = "empty") {
-                            Text(
-                                if (models.isEmpty()) "Aucun modèle. Appuie sur ↻ pour charger la liste." else "Aucun résultat.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(20.dp),
-                            )
+                            Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+                                Text(
+                                    emptyListMessage(models.isEmpty(), query, filter, activeProvider),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                if (models.isNotEmpty() && filter != ModelFilter.ALL) {
+                                    TextButton(
+                                        onClick = { onFilter(ModelFilter.ALL) },
+                                        contentPadding = PaddingValues(0.dp),
+                                    ) { Text("Voir tous les modèles") }
+                                }
+                            }
                         }
                     }
                 }
@@ -196,18 +225,44 @@ fun ModelPickerSheet(
             }
         }
     }
+    detailsId?.let { id ->
+        ModelDetailsDialog(
+            id = id,
+            model = models.firstOrNull { it.id == id },
+            plan = plan,
+            onSelect = {
+                detailsId = null
+                onSelect(id)
+            },
+            onDismiss = { detailsId = null },
+        )
+    }
 }
+
+internal fun emptyListMessage(noModels: Boolean, query: String, filter: ModelFilter, provider: Provider): String = when {
+    noModels -> "Aucun modèle. Appuie sur ↻ pour charger la liste."
+    filter == ModelFilter.ALL -> "Aucun résultat."
+    query.isNotBlank() -> "Aucun résultat avec le filtre « ${filter.label} »."
+    filter == ModelFilter.UNCENSORED -> "Aucun modèle signalé comme non censuré chez ${provider.label}."
+    else -> "Aucun modèle avec le filtre « ${filter.label} »."
+}
+
+/** Appui simple = choisir; appui long (vibration comprise) = fiche du modèle. */
+@OptIn(ExperimentalFoundationApi::class)
+private fun Modifier.modelClick(onClick: () -> Unit, onLongClick: () -> Unit) = combinedClickable(
+    onLongClickLabel = "Voir la fiche du modèle", onLongClick = onLongClick, onClick = onClick,
+)
 
 /** Message lisible (en français, via `toUserMessage()`) pour un échec de rechargement de la liste. */
 internal fun refreshErrorMessage(t: Throwable): String =
     (t as? FireworksException)?.toUserMessage() ?: t.message ?: "Échec du rechargement des modèles."
 
 @Composable
-private fun SimpleModelRow(title: String, subtitle: String, onClick: () -> Unit) {
+private fun SimpleModelRow(title: String, subtitle: String, onClick: () -> Unit, onLongClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .modelClick(onClick, onLongClick)
             .heightIn(min = 56.dp)
             .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -221,7 +276,7 @@ private fun SimpleModelRow(title: String, subtitle: String, onClick: () -> Unit)
 }
 
 @Composable
-private fun ModelRow(model: ModelInfo, plan: PlanInfo?, selected: Boolean, onClick: () -> Unit) {
+private fun ModelRow(model: ModelInfo, plan: PlanInfo?, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     // Featherless est au forfait: seuls Fireworks et NanoGPT ont un coût par modèle.
     val hasCost = model.provider != Provider.FEATHERLESS
     val offPlan = model.availableOnPlan == false
@@ -234,7 +289,7 @@ private fun ModelRow(model: ModelInfo, plan: PlanInfo?, selected: Boolean, onCli
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .modelClick(onClick, onLongClick)
             .heightIn(min = 56.dp)
             .padding(horizontal = 20.dp, vertical = 8.dp)
             .alpha(if (offPlan) 0.5f else 1f),

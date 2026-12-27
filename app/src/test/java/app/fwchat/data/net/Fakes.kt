@@ -63,6 +63,7 @@ class FakeSettings(
     override suspend fun setActiveProvider(provider: Provider) { state.value = snapshot(provider, state.value.defaultParams) }
     override suspend fun setDefaultModel(provider: Provider, modelId: String?) = Unit
     override suspend fun setDefaultSystemPrompt(promptId: String?) = Unit
+    override suspend fun setModelFilter(filter: app.fwchat.domain.ModelFilter) { state.value = state.value.copy(modelFilter = filter) }
     override suspend fun setDefaultParams(params: GenParams) { state.value = state.value.copy(defaultParams = params) }
 }
 

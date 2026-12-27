@@ -78,14 +78,48 @@ data class ModelInfo(
     val reasoningEfforts: List<String>? = null,
     /** NanoGPT: modèle couvert par l'abonnement (que l'utilisateur en ait un ou non). */
     val inSubscription: Boolean = false,
+    /** NanoGPT: l'API range ce modèle dans la catégorie « Uncensored ». Ailleurs, seul le nom renseigne: voir [uncensored]. */
+    val taggedUncensored: Boolean = false,
 ) {
     val provider: Provider get() = Provider.fromModelId(id)
     val family: PromptFamily get() = PromptFamily.fromModelId(id)
     val shortId: String get() = shortModelName(id)
     /** NanoGPT: utilisable sans frais avec l'abonnement actif de l'utilisateur. */
     val includedInPlan: Boolean get() = provider == Provider.NANOGPT && availableOnPlan == true
+    /** Non censuré, d'après l'API si elle le dit, sinon d'après le nom ([UncensoredNames]): indicatif. */
+    val uncensored: Boolean by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        taggedUncensored || UncensoredNames.matches(apiModelId(id)) || UncensoredNames.matches(displayName)
+    }
     /** Clé de recherche en minuscules, calculée une fois (recherche rapide sur ~7 500 modèles). */
     val searchKey: String by lazy(LazyThreadSafetyMode.PUBLICATION) { (apiModelId(id) + " " + displayName).lowercase() }
+}
+
+/**
+ * Reconnaît les modèles « non censurés » à leur nom: aucune API ne l'indique de façon générale. Termes consacrés par
+ * leurs auteurs (abliterated, heretic…); les mots seulement évocateurs (dark, evil, toxic, jailbreak) n'en font pas partie.
+ */
+object UncensoredNames {
+    private val terms = Regex(
+        "uncensor|uncens(?![a-z])|ablit|ablated|obliterat|heretic|decensor|unfilter|derestrict|unrestrict|" +
+            "josiefied|dolphin|venice|darkidol|norefus|unshackl|unhinged|amoral|jailbroken|lewd|" +
+            "(?<![a-z0-9])(?:unc|nsfw)(?![a-z0-9])",
+        RegexOption.IGNORE_CASE,
+    )
+    // Variantes modérées par le fournisseur, et noms d'animaux tirés au hasard par Gensyn (« soaring_whiskered_dolphin »).
+    private val exclusions = Regex("cybersecurity|gensyn", RegexOption.IGNORE_CASE)
+
+    fun matches(name: String): Boolean = terms.containsMatchIn(name) && !exclusions.containsMatchIn(name)
+}
+
+/** Filtre du sélecteur de modèle. */
+enum class ModelFilter(val label: String) {
+    ALL("Tous"), UNCENSORED("Non censurés"), STANDARD("Standard");
+
+    fun accepts(m: ModelInfo): Boolean = when (this) {
+        ALL -> true
+        UNCENSORED -> m.uncensored
+        STANDARD -> !m.uncensored
+    }
 }
 
 /** Contexte utilisable: borné par le plan quand il est connu. 0 = inconnu. */

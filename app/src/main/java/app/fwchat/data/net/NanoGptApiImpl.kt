@@ -177,6 +177,7 @@ internal class NanoGptApiImpl(
         @SerialName("reasoning_efforts") val reasoningEfforts: JsonElement? = null,
         val pricing: JsonElement? = null,
         val subscription: JsonElement? = null,
+        val category: JsonElement? = null,
     ) {
         fun toModelInfo(): ModelInfo? {
             val realId = id?.takeIf { it.isNotBlank() } ?: return null
@@ -195,6 +196,7 @@ internal class NanoGptApiImpl(
                 reasoningEfforts = (reasoningEfforts as? JsonArray)?.strings()
                     ?: emptyList<String>().takeIf { caps?.bool("reasoning") == false },
                 inSubscription = (subscription as? JsonObject)?.bool("included") == true,
+                taggedUncensored = (category as? JsonPrimitive)?.contentOrNull.equals("uncensored", ignoreCase = true),
             )
         }
 

@@ -1,6 +1,9 @@
 package app.fwchat.ui.common
 
 import app.fwchat.domain.ModelInfo
+import app.fwchat.domain.ModelFilter
+import app.fwchat.domain.ModelPrice
+import app.fwchat.domain.ModelPricing
 import app.fwchat.domain.PlanInfo
 import app.fwchat.domain.Provider
 import app.fwchat.domain.apiModelId
@@ -22,16 +25,18 @@ data class ModelPage(val items: List<ModelInfo>, val total: Int) {
  * Filtre pur (à appeler hors du thread principal): tous les mots de [query] doivent figurer dans l'id ou le nom
  * (insensible à la casse). L'ordre du dépôt est conservé; [ModelPage.total] compte toutes les correspondances.
  */
-fun pageModels(models: List<ModelInfo>, query: String, limit: Int = MODEL_LIST_LIMIT): ModelPage {
+fun pageModels(
+    models: List<ModelInfo>, query: String, limit: Int = MODEL_LIST_LIMIT, filter: ModelFilter = ModelFilter.ALL,
+): ModelPage {
     val terms = query.trim().lowercase().split(' ').filter { it.isNotEmpty() }
-    if (terms.isEmpty()) {
+    if (terms.isEmpty() && filter == ModelFilter.ALL) {
         return ModelPage(if (models.size > limit) models.subList(0, limit) else models, models.size)
     }
     val out = ArrayList<ModelInfo>(minOf(limit, 64))
     var total = 0
     for (m in models) {
         val key = m.searchKey
-        if (terms.all { it in key }) {
+        if (terms.all { it in key } && filter.accepts(m)) {
             if (out.size < limit) out += m
             total++
         }
@@ -69,4 +74,37 @@ fun modelWarning(m: ModelInfo?): String? = when {
         "Ce modèle est hors de ton abonnement NanoGPT: l'envoi sera probablement refusé."
     m.availableOnPlan == false -> "Ce modèle est hors de ton plan Featherless: l'envoi sera probablement refusé."
     else -> null
+}
+
+/** Prix d'un modèle en clair, ou null s'il est inconnu (ou au forfait: Featherless). */
+fun modelPriceLabel(m: ModelInfo): String? {
+    val price: ModelPrice = m.price
+        ?: (if (m.provider == Provider.FIREWORKS) ModelPricing.priceOf(m.id) else null) ?: return null
+    fun usd(v: Double) = java.text.NumberFormat.getNumberInstance(java.util.Locale.FRANCE)
+        .apply { minimumFractionDigits = 2; maximumFractionDigits = 3 }.format(v)
+    return "${usd(price.inputPerM)} $ en entrée, ${usd(price.outputPerM)} $ en sortie (par million de tokens)"
+}
+
+/** Une ligne « libellé : valeur » de la fiche d'un modèle. */
+data class ModelFact(val label: String, val value: String)
+
+/** Fiche d'un modèle (appui long dans le sélecteur). [model] null = absent de la liste actuelle. */
+fun modelFacts(id: String, model: ModelInfo?, plan: PlanInfo?): List<ModelFact> = buildList {
+    add(ModelFact("Service", Provider.fromModelId(id).label))
+    if (model == null) {
+        add(ModelFact("État", "Indisponible dans la liste actuelle"))
+        return@buildList
+    }
+    add(ModelFact("Contexte", effectiveContextLabel(model, plan) ?: "inconnu"))
+    add(ModelFact("Images", if (model.supportsImageInput) "acceptées" else "non"))
+    when {
+        model.includedInPlan -> add(ModelFact("Coût", "inclus dans ton abonnement"))
+        else -> modelPriceLabel(model)?.let { add(ModelFact("Coût", it)) }
+    }
+    model.concurrencyCost?.let { add(ModelFact("Coût de concurrence", it.toString())) }
+    if (model.availableOnPlan == false) add(ModelFact("Accès", offPlanLabel(model).lowercase()))
+    if (model.gated) add(ModelFact("Accès", "verrouillé, compte HuggingFace à connecter sur featherless.ai"))
+    if (model.uncensored) {
+        add(ModelFact("Censure", if (model.taggedUncensored) "non censuré" else "non censuré, d'après son nom"))
+    }
 }

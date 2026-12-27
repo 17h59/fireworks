@@ -54,6 +54,13 @@ class SettingsRepositoryImplTest {
     }
 
     @Test
+    fun modelFilterIsRemembered() = runBlocking {
+        assertEquals(app.fwchat.domain.ModelFilter.ALL, repo.settings.first().modelFilter)
+        repo.setModelFilter(app.fwchat.domain.ModelFilter.UNCENSORED)
+        assertEquals(app.fwchat.domain.ModelFilter.UNCENSORED, repo.settings.first().modelFilter)
+    }
+
+    @Test
     fun apiKeyIsStoredThroughSecretStoreOnly() = runBlocking {
         repo.setApiKey(Provider.FIREWORKS, "  fw_secret  ")
         assertEquals("fw_secret", repo.apiKey(Provider.FIREWORKS))

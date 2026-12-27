@@ -74,6 +74,8 @@ data class AppSettings(
     val providersWithKey: Set<Provider> = emptySet(),
     /** Modèle par défaut de chaque fournisseur. */
     val defaultModelIds: Map<Provider, String?> = emptyMap(),
+    /** Filtre du sélecteur de modèle, partagé par tous les fournisseurs. */
+    val modelFilter: ModelFilter = ModelFilter.ALL,
 )
 
 interface SettingsRepository {
@@ -89,6 +91,7 @@ interface SettingsRepository {
     suspend fun setDefaultModel(provider: Provider, modelId: String?)
     suspend fun setDefaultSystemPrompt(promptId: String?)
     suspend fun setDefaultParams(params: GenParams)
+    suspend fun setModelFilter(filter: ModelFilter)
 }
 
 /** Clé du fournisseur actif (raccourci). */

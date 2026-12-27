@@ -317,6 +317,8 @@ fun SettingsScreen(
             activeProvider = state.activeProvider,
             providersWithKey = state.providersWithKey,
             plan = state.plan,
+            filter = state.modelFilter,
+            onFilter = viewModel::setModelFilter,
             onSelect = { id ->
                 viewModel.setDefaultModel(id)
                 showModels = false

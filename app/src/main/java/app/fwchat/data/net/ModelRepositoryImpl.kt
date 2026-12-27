@@ -118,6 +118,8 @@ class CompactModelCache(private val file: File) : ModelCache {
         val s: Boolean = false,
         /** Prix USD / 1M tokens: entrée, sortie, entrée en cache. */
         val d: List<Double>? = null,
+        /** Catégorie « Uncensored ». */
+        val u: Boolean = false,
     )
 
     @Serializable
@@ -141,6 +143,7 @@ class CompactModelCache(private val file: File) : ModelCache {
                     price = it.d?.takeIf { d -> d.size == 3 }?.let { d -> ModelPrice(d[0], d[1], d[2]) },
                     reasoningEfforts = it.e,
                     inSubscription = it.s,
+                    taggedUncensored = it.u,
                 )
             }
         } catch (e: Exception) {
@@ -162,6 +165,7 @@ class CompactModelCache(private val file: File) : ModelCache {
                     n = it.displayName.takeIf { n -> it.provider == Provider.NANOGPT && n != it.shortId },
                     e = it.reasoningEfforts, s = it.inSubscription,
                     d = it.price?.let { p -> listOf(p.inputPerM, p.outputPerM, p.cachedInputPerM) },
+                    u = it.taggedUncensored,
                 )
             },
         )
