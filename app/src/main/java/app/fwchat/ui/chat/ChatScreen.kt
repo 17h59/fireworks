@@ -433,10 +433,6 @@ fun ChatScreen(
                 showModels = false
             },
             onSwitchProvider = vm::setActiveProvider,
-            onAddKey = {
-                showModels = false
-                currentOnOpenSettings()
-            },
             onRefresh = vm::refreshModels,
             onDismiss = { showModels = false },
         )

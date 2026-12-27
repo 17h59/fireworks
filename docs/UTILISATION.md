@@ -2,9 +2,9 @@
 
 ## Premier lancement
 
-Choisis ton fournisseur (**Fireworks**, **Featherless** ou **NanoGPT**), colle ta clé API et valide. L'app charge la liste des
-modèles et choisit un modèle par défaut (modifiable dans **Réglages**). Tu arrives sur un **nouveau chat** vide.
-Voir [Fournisseurs](#fournisseurs) pour en utiliser plusieurs.
+Colle ta clé API et valide. L'app reconnaît le service (Fireworks, Featherless ou NanoGPT) au format de la clé, charge
+ses modèles et choisit un modèle par défaut (modifiable dans **Réglages**). Tu arrives sur un **nouveau chat** vide.
+Voir [Clés et services](#clés-et-services) pour en utiliser plusieurs.
 
 ## Écrire un message
 
@@ -51,27 +51,27 @@ n'affecte jamais les chats déjà créés. Voir le [guide de rédaction](GUIDE_P
 
 ## Paramètres de génération (⚙)
 
-Un seul jeu de paramètres pour **toutes** les conversations : température, tokens max, raisonnement, mots d'arrêt,
+Ouverts depuis ⚙ dans un chat ou depuis les Réglages. Un seul jeu de paramètres pour **toutes** les conversations : température, tokens max, raisonnement, mots d'arrêt,
 top-p / top-k / min-p, pénalités, seed. Chaque paramètre peut rester sur « Défaut du modèle » (non envoyé). Les
 changements sont enregistrés automatiquement. Le raisonnement « Aucun » est ignoré pour les modèles qui le refusent
 (GLM, gpt-oss).
 
-## Fournisseurs
+## Clés et services
 
-FW Chat parle à trois services, chacun avec sa propre clé. Un seul est **actif** à la fois (le « mode ») : c'est lui qui
-fournit la liste des modèles et le modèle par défaut des nouveaux chats.
+FW Chat parle à trois services : **Fireworks**, **Featherless** et **NanoGPT**. Le service **actif** fournit la liste des
+modèles et le modèle par défaut des nouveaux chats.
 
-- **Ajouter une clé Featherless** : Réglages → section **Fournisseur** → ligne « Clé Featherless » → **Ajouter**, colle la
-  clé (créée sur featherless.ai) et **Valider**. L'app la teste en chargeant la liste des modèles ; si elle est refusée,
-  rien n'est enregistré. Une clé ajoutée pour un fournisseur qui n'en avait pas active son mode. **Remplacer** garde
-  l'ancienne clé si la nouvelle échoue ; **Supprimer** demande confirmation.
-- **Changer de mode** : le segment des fournisseurs en tête des Réglages, ou en haut du sélecteur de modèle (la
-  pastille du modèle dans le chat). Si le fournisseur touché n'a pas de clé, l'app propose **Ajouter une clé**. Dans un
-  nouveau chat, le modèle passe tout de suite au modèle par défaut du mode choisi.
-- **Supprimer la clé du mode actif** bascule sur un autre fournisseur qui a une clé ; sans aucune clé, tu reviens à l'écran
-  de bienvenue.
+- **Ajouter une clé** : Réglages → **Ajouter une clé**, colle-la, valide. L'app vérifie qu'elle fonctionne ; si elle est
+  refusée, rien n'est enregistré. Le service ajouté devient actif. S'il avait déjà une clé, l'app te prévient avant de la
+  remplacer.
+- **Service non reconnu** : si le format de la clé est inconnu (par exemple une ancienne clé NanoGPT), l'app te demande de
+  choisir le service. Elle n'essaie **jamais** ta clé auprès de plusieurs services.
+- **Remplacer ou supprimer** : touche une clé enregistrée. L'ancienne est conservée si la nouvelle est refusée. Supprimer
+  la clé du service actif bascule sur un autre service qui a une clé ; sans aucune clé, tu reviens à l'écran d'accueil.
+- **Changer de service** : avec au moins deux clés, un sélecteur apparaît dans les Réglages et en haut du sélecteur de
+  modèle. Dans un nouveau chat, le modèle passe tout de suite au modèle par défaut du service choisi.
 - **Chats existants** : un chat reste lié à son fournisseur (déduit de son modèle). Un chat Featherless s'ouvre et se
-  poursuit normalement même si le mode actif est Fireworks (la pastille affiche alors « Featherless » discrètement).
+  poursuit normalement même si Fireworks est actif (la pastille affiche alors « Featherless » discrètement).
 - **Modèles Featherless** (~7 500) : la recherche porte sur l'organisation et le nom, et la liste n'affiche que les
   200 premiers résultats (« Affine ta recherche… »). Les modèles disponibles sur ton plan viennent d'abord.
   - **Verrouillé** (cadenas) : le modèle exige de connecter ton compte HuggingFace sur featherless.ai. Tu peux le
@@ -84,21 +84,21 @@ fournit la liste des modèles et le modèle par défaut des nouveaux chats.
   - Un modèle « froid » peut mettre plusieurs minutes à charger : réessaie plus tard ou choisis-en un autre.
 - **Raisonnement** : sur Featherless, seul le niveau **Aucun** agit (désactive la réflexion si le modèle le permet) ; les
   autres niveaux n'ont pas d'effet.
-- **Plan Featherless** : en mode Featherless, Réglages affiche une carte avec le nom du plan, la concurrence et le contexte
+- **Compte Featherless** : quand Featherless est actif, Réglages affiche le nom du plan, la concurrence et le contexte
   max. C'est un abonnement forfaitaire : **aucun coût en dollars** n'est affiché (ni `$`, ni dépenses, ni crédit).
 
 - **Modèles NanoGPT** (~600) :
   - **Inclus** : couvert par ton abonnement actif. Ces modèles viennent en premier et le modèle par défaut en fait partie.
   - **Hors abonnement** (ligne grisée) : ta clé n'a pas le droit de payer à l'usage, l'envoi sera refusé.
   - **Raisonnement** : si le modèle n'a pas le niveau choisi, l'app utilise le plus proche et te le dit dans ⚙.
-- **Compte NanoGPT** : en mode NanoGPT, Réglages affiche ton quota de tokens (utilisé, restant, date de remise à zéro)
+- **Compte NanoGPT** : quand NanoGPT est actif, Réglages affiche ton quota de tokens (utilisé, restant, date de remise à zéro)
   puis ton solde.
 
 ## Coûts (Fireworks et NanoGPT)
 
 - `$` → `$$$$` à côté des modèles : coût relatif d'utilisation, d'après les prix publics de Fireworks
   (table datée, **indicative**) ou ceux que donne l'API de NanoGPT. Pas d'icône = prix inconnu.
-- **Réglages → Dépenses & crédit** (Fireworks) : dépenses du mois lues sur ton compte, rafraîchies à l'ouverture des Réglages et à
+- **Réglages → Compte Fireworks** : dépenses du mois lues sur ton compte, rafraîchies à l'ouverture des Réglages et à
   la fin de chaque réponse (Fireworks peut les facturer avec jusqu'à un jour de retard).
   Fireworks n'expose pas le solde par API : saisis **une fois** ton solde (visible sur app.fireworks.ai/billing) et
   l'app affiche un **crédit estimé** = solde saisi − dépenses depuis.
@@ -113,8 +113,8 @@ exporte de temps en temps.
 
 | Symptôme | Piste |
 |---|---|
-| « Clé API invalide » | Réglages → Remplacer la clé. |
+| « Clé API invalide » | Réglages → touche la clé pour la remplacer. |
 | Modèle « introuvable / non déployé » | Recharge la liste (sélecteur de modèle ↻) ou choisis un autre modèle : certains modèles listés ne sont pas servis. |
 | Réponse vide ou coupée | Augmente **Tokens max** ; les modèles à raisonnement en consomment beaucoup. |
 | Erreur 429 | Trop de requêtes rapprochées : patiente quelques secondes (l'app réessaie seule au début d'une requête). |
-| Crédit estimé faux | Ressaisis ton solde actuel (Réglages → Dépenses & crédit). |
+| Crédit estimé faux | Ressaisis ton solde actuel (Réglages → Compte Fireworks). |

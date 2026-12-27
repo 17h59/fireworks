@@ -64,7 +64,7 @@ private const val SEARCH_DEBOUNCE_MS = 150L
 
 /**
  * Feuille du bas pour choisir un modèle. En haut, le segment des fournisseurs change de mode d'un geste
- * ([onSwitchProvider]); un fournisseur sans clé propose « Ajouter une clé » ([onAddKey]). La recherche filtre hors du
+ * ([onSwitchProvider]) si plusieurs clés sont enregistrées. La recherche filtre hors du
  * thread principal (debounce 150 ms) et la liste n'affiche jamais plus de [MODEL_LIST_LIMIT] lignes: Featherless en
  * compte ~7 500. La feuille ne se ferme pas toute seule: l'appelant doit réagir à [onSelect] (en général fermer).
  *
@@ -81,14 +81,10 @@ fun ModelPickerSheet(
     plan: PlanInfo?,
     onSelect: (String) -> Unit,
     onSwitchProvider: (Provider) -> Unit,
-    onAddKey: (Provider) -> Unit,
     onRefresh: suspend () -> Result<Unit>,
     onDismiss: () -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    // Fournisseur sans clé touché dans le segment (nom de l'enum, sauvegardable).
-    var pendingName by rememberSaveable { mutableStateOf<String?>(null) }
-    val pending = pendingName?.let { n -> Provider.entries.firstOrNull { it.name == n } }
     var refreshing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -130,33 +126,11 @@ fun ModelPickerSheet(
                 }
             }
             ProviderSegments(
-                selected = pending ?: activeProvider,
+                selected = activeProvider,
                 providersWithKey = providersWithKey,
-                onSelect = { p ->
-                    if (p in providersWithKey) {
-                        pendingName = null
-                        if (p != activeProvider) onSwitchProvider(p)
-                    } else {
-                        pendingName = p.name
-                    }
-                },
+                onSelect = { p -> if (p != activeProvider) onSwitchProvider(p) },
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
-            if (pending != null) {
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        "Pas de clé ${pending.label}.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = { onAddKey(pending) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text("Ajouter une clé")
-                    }
-                }
-            }
             if (error != null) {
                 Text(
                     error!!,

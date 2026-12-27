@@ -2,15 +2,8 @@ package app.fwchat.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
@@ -18,7 +11,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -45,20 +37,12 @@ fun NanoGptAccountCard(repository: AccountRepository, scope: CoroutineScope, key
     OutlinedCard(modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val account = state.account
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    subscriptionTitle(account?.subscription, loaded = account != null),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f),
-                )
-                if (state.loading) {
-                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                } else {
-                    IconButton(onClick = { scope.launch { repository.refresh() } }, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Actualiser le compte", modifier = Modifier.size(20.dp))
-                    }
-                }
-            }
+            CardHeader(
+                title = subscriptionTitle(account?.subscription, loaded = account != null),
+                loading = state.loading,
+                refreshDescription = "Actualiser le compte",
+                onRefresh = { scope.launch { repository.refresh() } },
+            )
             state.error?.let {
                 Text(
                     describeNetworkError(it, Provider.NANOGPT),
@@ -70,10 +54,7 @@ fun NanoGptAccountCard(repository: AccountRepository, scope: CoroutineScope, key
                 sub.weekly?.let { Quota("Tokens d'entrée cette semaine", it) }
                 sub.daily?.let { Quota("Tokens d'entrée aujourd'hui", it) }
             }
-            Row(Modifier.fillMaxWidth()) {
-                Text("Solde", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                Text(account?.balanceUsd?.let(::formatUsd) ?: "—", style = MaterialTheme.typography.bodyLarge)
-            }
+            CardLine("Solde", account?.balanceUsd?.let(::formatUsd) ?: "—")
             account?.subscription?.let(::paidUsageNote)?.let { Note(it) }
         }
     }
@@ -112,7 +93,7 @@ internal fun quotaSummary(q: TokenQuota, zone: ZoneId = ZoneId.systemDefault()):
 
 internal fun paidUsageNote(sub: SubscriptionInfo): String? = when {
     sub.paidUsageAllowed != false -> null
-    sub.active -> "Ta clé n'utilise que l'abonnement: les modèles hors abonnement sont refusés."
+    sub.active -> "Ta clé n'utilise que l'abonnement : les modèles hors abonnement sont refusés."
     else -> "Ta clé n'a pas le droit de dépenser ton solde."
 }
 

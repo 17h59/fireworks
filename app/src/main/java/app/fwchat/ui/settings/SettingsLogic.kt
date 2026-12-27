@@ -9,7 +9,6 @@ import app.fwchat.domain.SystemPrompt
 import app.fwchat.domain.shortModelName
 import app.fwchat.ui.common.effectiveContextLabel
 import app.fwchat.ui.common.formatContext
-import app.fwchat.ui.common.formatInt
 import java.io.IOException
 import java.time.LocalDate
 
@@ -44,13 +43,6 @@ fun modelSummary(modelId: String?, models: List<ModelInfo>, plan: PlanInfo? = nu
         ?: return shortModelName(modelId) + " · indisponible dans la liste actuelle"
     val ctx = effectiveContextLabel(info, plan)?.let { "contexte $it" } ?: "contexte inconnu"
     return "${info.shortId} · $ctx"
-}
-
-/** Nombre de modèles, au singulier ou au pluriel. */
-fun modelCountLabel(count: Int): String = when (count) {
-    0 -> "Aucun modèle disponible"
-    1 -> "1 modèle disponible"
-    else -> "${formatInt(count)} modèles disponibles"
 }
 
 /** Message lisible pour une erreur de vérification de clé ou de rechargement des modèles. */

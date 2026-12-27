@@ -1,199 +1,172 @@
 package app.fwchat.ui.settings
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import app.fwchat.domain.PlanInfo
 import app.fwchat.domain.Provider
+import app.fwchat.ui.common.ApiKeyField
+import app.fwchat.ui.common.KeyEntry
 import app.fwchat.ui.common.formatContext
 
-/** État textuel d'une clé: « Enregistrée ••••abcd » / « Absente » (+ « · mode actif »). */
-fun keyStatusLabel(hasKey: Boolean, hint: String?, active: Boolean): String {
-    val base = if (hasKey) "Enregistrée " + (hint ?: "••••") else "Absente"
-    return if (active && hasKey) "$base · mode actif" else base
+/** Une clé enregistrée: service, « actif » et fin de la clé. Toucher la ligne permet de la remplacer ou de la supprimer. */
+@Composable
+internal fun SavedKeyRow(provider: Provider, active: Boolean, hint: String?, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(provider.label, style = MaterialTheme.typography.bodyLarge)
+        if (active) {
+            Text("actif", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        }
+        Text(
+            hint ?: "••••",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            modifier = Modifier.weight(1f),
+        )
+    }
 }
 
 /**
- * Ligne compacte d'un fournisseur: état de la clé, « Ajouter » / « Remplacer » (champ masqué, validation) et
- * « Supprimer ». Un seul champ est ouvert à la fois (géré par l'appelant via [editing]).
+ * Feuille du bas: ajout d'une clé ([replacing] null) ou remplacement/suppression d'une clé enregistrée. Reste ouverte
+ * pendant la vérification et en cas de refus, pour corriger la saisie.
  */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ProviderKeyRow(
-    provider: Provider,
-    active: Boolean,
-    hasKey: Boolean,
-    hint: String?,
-    editing: Boolean,
+internal fun ApiKeySheet(
+    replacing: Provider?,
+    entry: KeyEntry,
+    onEntryChange: (KeyEntry) -> Unit,
+    withKey: Set<Provider>,
     validating: Boolean,
     error: String?,
-    newKey: String,
-    keyVisible: Boolean,
-    onNewKeyChange: (String) -> Unit,
-    onToggleVisible: () -> Unit,
-    onStartEdit: () -> Unit,
-    onCancel: () -> Unit,
-    onPaste: () -> Unit,
     onSubmit: () -> Unit,
     onRemove: () -> Unit,
+    onDismiss: () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(
+            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp).padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Column(Modifier.weight(1f)) {
-                Text(keyTitle(provider), style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    keyStatusLabel(hasKey, hint, active),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        if (editing) {
-            OutlinedTextField(
-                value = newKey,
-                onValueChange = onNewKeyChange,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                label = { Text(if (hasKey) "Nouvelle clé ${provider.label}" else "Clé API ${provider.label}") },
-                singleLine = true,
+            Text(if (replacing != null) keyTitle(replacing) else "Ajouter une clé", style = MaterialTheme.typography.titleLarge)
+            ApiKeyField(
+                entry = entry,
+                onEntryChange = onEntryChange,
+                onSubmit = onSubmit,
                 enabled = !validating,
-                isError = error != null,
-                visualTransformation = if (keyVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Password,
-                    autoCorrectEnabled = false,
-                    imeAction = ImeAction.Done,
-                ),
-                keyboardActions = KeyboardActions(onDone = { onSubmit() }),
-                trailingIcon = {
-                    IconButton(onClick = onToggleVisible) {
-                        Icon(
-                            imageVector = if (keyVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                            contentDescription = if (keyVisible) "Masquer la clé" else "Afficher la clé",
-                        )
-                    }
-                },
-                supportingText = error?.let { err -> { Text(err) } },
+                error = error,
+                withKey = withKey,
+                replacing = replacing,
             )
-            FlowRow(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalArrangement = Arrangement.Center,
+            Button(
+                onClick = onSubmit,
+                enabled = !validating && entry.provider != null,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             ) {
-                TextButton(enabled = !validating, modifier = Modifier.heightIn(min = 48.dp), onClick = onPaste) {
-                    Text("Coller")
-                }
-                TextButton(enabled = !validating, modifier = Modifier.heightIn(min = 48.dp), onClick = onCancel) {
-                    Text("Annuler")
-                }
-                Button(
-                    onClick = onSubmit,
-                    enabled = !validating && newKey.isNotBlank(),
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    if (validating) {
-                        CircularProgressIndicator(
-                            Modifier.size(20.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                    } else {
-                        Text("Valider")
-                    }
+                if (validating) {
+                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                } else {
+                    Text(if (replacing != null || entry.provider in withKey) "Remplacer" else "Ajouter")
                 }
             }
-        } else {
-            FlowRow(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                OutlinedButton(onClick = onStartEdit, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(if (hasKey) "Remplacer" else "Ajouter")
-                }
-                if (hasKey) {
-                    TextButton(onClick = onRemove, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text("Supprimer", color = MaterialTheme.colorScheme.error)
-                    }
-                }
+            if (replacing != null) {
+                TextButton(
+                    enabled = !validating,
+                    onClick = onRemove,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) { Text("Supprimer cette clé", color = MaterialTheme.colorScheme.error) }
             }
         }
     }
 }
 
-/** Carte « Plan Featherless »: nom, concurrence, contexte max, crédits éventuels, états de chargement et d'erreur. */
-@OptIn(ExperimentalLayoutApi::class)
+/** Compte Featherless: plan, concurrence, contexte max, crédits éventuels, états de chargement et d'erreur. */
 @Composable
 internal fun PlanCard(plan: PlanInfo?, loading: Boolean, error: String?, onReload: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        when {
-            plan != null -> {
-                Text(plan.name.ifBlank { "Plan Featherless" }, style = MaterialTheme.typography.titleMedium)
-                plan.concurrency?.let { PlanLine("Concurrence", "$it ${if (it > 1) "unités" else "unité"}") }
-                plan.maxContextLength?.let { ctx -> PlanLine("Contexte max", formatContext(ctx) ?: ctx.toString()) }
-                plan.credits?.let { PlanLine("Crédits", formatCredits(it)) }
+    OutlinedCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            CardHeader(
+                title = plan?.name?.ifBlank { null } ?: "Plan",
+                loading = loading,
+                refreshDescription = "Actualiser le plan",
+                onRefresh = onReload,
+            )
+            if (error != null) {
+                Text(error, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+            } else if (plan == null && !loading) {
+                Text("Plan indisponible.", style = MaterialTheme.typography.bodyMedium)
             }
-            loading -> Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                Text("  Chargement du plan…", style = MaterialTheme.typography.bodyMedium)
+            plan?.concurrency?.let { CardLine("Concurrence", "$it ${if (it > 1) "unités" else "unité"}") }
+            plan?.maxContextLength?.let { ctx -> CardLine("Contexte max", formatContext(ctx) ?: ctx.toString()) }
+            plan?.credits?.let { CardLine("Crédits", formatCredits(it)) }
+        }
+    }
+}
+
+/** En-tête commun des cartes de compte: titre, valeur éventuelle et bouton d'actualisation. */
+@Composable
+internal fun CardHeader(
+    title: String,
+    loading: Boolean,
+    refreshDescription: String,
+    onRefresh: () -> Unit,
+    value: String? = null,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        if (value != null) Text(value, style = MaterialTheme.typography.titleMedium)
+        // Décalé pour que l'icône (20 dp dans 40) s'aligne sur le bord droit des valeurs.
+        Column(Modifier.offset(x = 10.dp).size(40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            if (loading) {
+                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            } else {
+                IconButton(onClick = onRefresh) {
+                    Icon(Icons.Filled.Refresh, contentDescription = refreshDescription, modifier = Modifier.size(20.dp))
+                }
             }
-            error == null -> Text("Plan indisponible.", style = MaterialTheme.typography.bodyMedium)
         }
-        if (error != null) {
-            Text(error, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-        }
-        Text(
-            PLAN_FLAT_RATE_NOTE,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        TextButton(
-            onClick = onReload,
-            enabled = !loading,
-            modifier = Modifier.heightIn(min = 48.dp),
-        ) { Text(if (error != null) "Réessayer" else "Actualiser le plan") }
     }
 }
 
 @Composable
-private fun PlanLine(label: String, value: String) {
-    Row(Modifier.fillMaxWidth()) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-        Text(value, style = MaterialTheme.typography.bodyMedium)
+internal fun CardLine(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Text(value, style = MaterialTheme.typography.bodyLarge)
     }
 }
-
-const val PLAN_FLAT_RATE_NOTE =
-    "Abonnement forfaitaire: la limite est la concurrence (nombre de réponses simultanées selon la taille du modèle)."
 
 /** Crédits Featherless sans symbole monétaire: 12 -> « 12 », 12.5 -> « 12,5 ». */
 fun formatCredits(v: Double): String =

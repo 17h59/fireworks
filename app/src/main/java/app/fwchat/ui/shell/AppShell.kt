@@ -186,7 +186,9 @@ private fun AppShell(container: AppContainer, startRoute: String) {
             }
             composable(Routes.SETTINGS) {
                 SettingsScreen(
-                    container = container,
+                    billing = container.billing,
+                    account = container.nanoGptAccount,
+                    appScope = container.appScope,
                     onBack = { navController.popBackStackSafely() },
                     onOpenPrompts = { navController.navigate(Routes.PROMPTS) { launchSingleTop = true } },
                     onApiKeyRemoved = { navController.navigateToOnboarding() },

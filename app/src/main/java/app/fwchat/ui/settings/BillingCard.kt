@@ -2,19 +2,14 @@ package app.fwchat.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
@@ -27,7 +22,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -39,7 +33,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /**
- * Pancarte « Dépenses & crédit ». C'est le seul endroit de l'app où les dépenses sont affichées.
+ * Compte Fireworks: dépenses et crédit estimé. C'est le seul endroit de l'app où les dépenses sont affichées.
  * Rafraîchit à l'ouverture; [scope] (applicatif) laisse la lecture aller au bout si l'écran est quitté.
  */
 @Composable
@@ -64,27 +58,23 @@ fun BillingCard(billing: BillingRepository, scope: CoroutineScope, modifier: Mod
 
     OutlinedCard(modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Dépenses & crédit", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                if (state.loading) {
-                    CircularProgressIndicator(Modifier.size(20.dp).padding(end = 0.dp), strokeWidth = 2.dp)
-                } else {
-                    IconButton(onClick = { scope.launch { billing.refresh() } }, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Actualiser les dépenses", modifier = Modifier.size(20.dp))
-                    }
-                }
-            }
+            CardHeader(
+                title = "Dépenses ce mois",
+                value = state.monthSpendUsd?.let(::formatUsd) ?: "—",
+                loading = state.loading,
+                refreshDescription = "Actualiser les dépenses",
+                onRefresh = { scope.launch { billing.refresh() } },
+            )
 
             state.error?.let {
                 Text(billingErrorMessage(it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
             }
 
-            Line("Dépenses ce mois", state.monthSpendUsd?.let(::formatUsd) ?: "—")
-            state.monthlyCapUsd?.let { Line("Plafond mensuel", formatUsd(it)) }
+            state.monthlyCapUsd?.let { CardLine("Plafond mensuel", formatUsd(it)) }
             if (state.enteredBalance != null) {
-                Line("Crédit estimé", state.estimatedCreditUsd?.let { "≈ ${formatUsd(it)}" } ?: "—")
+                CardLine("Crédit estimé", state.estimatedCreditUsd?.let { "≈ ${formatUsd(it)}" } ?: "—")
                 Text(
-                    "Estimation à partir de ton solde saisi (dépenses Fireworks avec jusqu'à 1 jour de retard).",
+                    "D'après ton solde saisi, avec jusqu'à 1 jour de retard.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -120,8 +110,7 @@ fun BillingCard(billing: BillingRepository, scope: CoroutineScope, modifier: Mod
             } else {
                 if (state.enteredBalance == null) {
                     Text(
-                        "Fireworks ne donne pas le crédit restant. Saisis ton solde une fois (visible sur app.fireworks.ai/billing) " +
-                            "et l'app estimera le reste.",
+                        "Fireworks ne donne pas le crédit restant : saisis ton solde une fois, l'app l'estimera.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -131,12 +120,13 @@ fun BillingCard(billing: BillingRepository, scope: CoroutineScope, modifier: Mod
                         input = state.enteredBalance?.let { formatInput(it) } ?: ""
                         editing = true
                     },
+                    contentPadding = PaddingValues(0.dp),
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) { Text(if (state.enteredBalance == null) "Saisir mon solde" else "Modifier mon solde") }
             }
 
             Text(
-                "Prix des modèles vérifiés le ${ModelPricing.PRICES_VERIFIED_LABEL} ; indicatifs.",
+                "Icônes $ indicatives : prix du ${ModelPricing.PRICES_VERIFIED_LABEL}.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -145,11 +135,3 @@ fun BillingCard(billing: BillingRepository, scope: CoroutineScope, modifier: Mod
 }
 
 private fun formatInput(v: Double): String = "%.2f".format(java.util.Locale.FRANCE, v)
-
-@Composable
-private fun Line(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        Text(value, style = MaterialTheme.typography.bodyLarge)
-    }
-}

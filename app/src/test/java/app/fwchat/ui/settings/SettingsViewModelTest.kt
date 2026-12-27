@@ -268,7 +268,7 @@ class SettingsViewModelTest {
         advanceUntilIdle()
         assertEquals(fl, e.settings.current.activeProvider)
         assertEquals(fl, e.vm.state.value.activeProvider)
-        e.vm.refreshModels()
+        e.vm.refreshModelsForSheet()
         advanceUntilIdle()
         assertEquals(listOf("Qwen/Qwen3-8B", "aaa/gros"), e.vm.state.value.models.map { it.id })
         e.vm.selectProvider(fw)
@@ -327,7 +327,7 @@ class SettingsViewModelTest {
             advanceUntilIdle()
             assertEquals(SettingsEvent.KeyReplaced, awaitItem())
             val msg = awaitItem() as SettingsEvent.Message
-            assertEquals("Clé Featherless enregistrée : Featherless l'a acceptée. Mode Featherless activé.", msg.text)
+            assertEquals("Clé Featherless enregistrée. Featherless est maintenant actif.", msg.text)
             cancelAndIgnoreRemainingEvents()
         }
         assertEquals("fl_nouvelle_cle_0001", e.settings.keyOf(fl))
@@ -371,7 +371,7 @@ class SettingsViewModelTest {
             e.vm.removeKey(fw)
             advanceUntilIdle()
             val msg = awaitItem() as SettingsEvent.Message
-            assertEquals("Clé Fireworks supprimée. Mode Featherless activé.", msg.text)
+            assertEquals("Clé Fireworks supprimée. Featherless est maintenant actif.", msg.text)
             cancelAndIgnoreRemainingEvents()
         }
         assertNull(e.settings.key)
@@ -450,7 +450,7 @@ class SettingsViewModelTest {
         val repo = e.models as FakeModelRepo
         e.vm.selectProvider(fl)
         advanceUntilIdle()
-        e.vm.refreshModels()
+        e.vm.refreshModelsForSheet()
         advanceUntilIdle()
         assertEquals(listOf(fl), repo.refreshed)
     }
@@ -473,9 +473,6 @@ class SettingsViewModelTest {
             planSummary(PlanInfo("Premium", 32768, 4, null)),
         )
         assertEquals("Plan Featherless", planSummary(PlanInfo("", null, null, null)))
-        assertEquals("Enregistrée ••••1234 · mode actif", keyStatusLabel(true, "••••1234", true))
-        assertEquals("Enregistrée ••••1234", keyStatusLabel(true, "••••1234", false))
-        assertEquals("Absente", keyStatusLabel(false, null, false))
         assertEquals("Clé Featherless", keyTitle(fl))
         assertEquals("12", formatCredits(12.0))
         assertEquals("12,50", formatCredits(12.5))
@@ -484,10 +481,10 @@ class SettingsViewModelTest {
     @Test
     fun `consequence de la suppression d une cle`() {
         assertEquals(
-            "Le mode Featherless sera activé.",
+            "Featherless deviendra actif.",
             removeKeyConsequence(fw, fw, setOf(fw, fl)),
         )
-        assertEquals("Le mode Fireworks reste actif.", removeKeyConsequence(fl, fw, setOf(fw, fl)))
+        assertEquals("Fireworks reste actif.", removeKeyConsequence(fl, fw, setOf(fw, fl)))
         assertTrue(removeKeyConsequence(fw, fw, setOf(fw)).contains("saisir une clé"))
     }
 
@@ -507,32 +504,28 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `rechargement des modeles annonce le nombre de modeles`() = runTest(dispatcher) {
+    fun `rechargement des modeles choisit un defaut et rend une erreur lisible`() = runTest(dispatcher) {
         val e = env()
         advanceUntilIdle()
-        e.vm.events.test {
-            e.vm.refreshModels()
-            advanceUntilIdle()
-            val msg = awaitItem() as SettingsEvent.Message
-            assertEquals(modelCountLabel(2) + ".", msg.text)
-            cancelAndIgnoreRemainingEvents()
-        }
-        assertFalse(e.vm.state.value.refreshingModels)
-        assertEquals(2, e.vm.state.value.models.size)
+        assertTrue(e.vm.refreshModelsForSheet().isSuccess)
+        assertNotNull(e.settings.current.defaultModelId)
+        val broken = env(models = FakeModelRepo(failure = FireworksException.Http(500, "boom")))
+        advanceUntilIdle()
+        assertEquals(
+            describeNetworkError(FireworksException.Http(500, "")),
+            broken.vm.refreshModelsForSheet().exceptionOrNull()!!.message,
+        )
     }
 
     @Test
-    fun `rechargement des modeles en erreur affiche un message lisible`() = runTest(dispatcher) {
-        val e = env(models = FakeModelRepo(failure = FireworksException.Http(500, "boom")))
+    fun `ajouter une cle pour un service deja present la remplace et l active`() = runTest(dispatcher) {
+        val e = twoKeys()
+        assertEquals(fw, e.settings.current.activeProvider)
+        e.vm.replaceKey(fl, "rc_nouvelle", activate = true)
         advanceUntilIdle()
-        e.vm.events.test {
-            e.vm.refreshModels()
-            advanceUntilIdle()
-            val msg = awaitItem() as SettingsEvent.Message
-            assertEquals(describeNetworkError(FireworksException.Http(500, "")), msg.text)
-            cancelAndIgnoreRemainingEvents()
-        }
-        assertFalse(e.vm.state.value.refreshingModels)
+        assertEquals("rc_nouvelle", e.settings.keyOf(fl))
+        assertEquals(fl, e.settings.current.activeProvider)
+        assertEquals("fw_ancienne_cle_1234", e.settings.key)
     }
 
     @Test
@@ -693,13 +686,6 @@ class SettingsViewModelTest {
         assertEquals("glm-5p3-flash · contexte 128k", modelSummary(m.id, listOf(m)))
         assertEquals("Aucun modèle choisi", modelSummary(null, listOf(m)))
         assertTrue(modelSummary("accounts/fireworks/models/x", listOf(m)).startsWith("x"))
-    }
-
-    @Test
-    fun `modelCountLabel gere le singulier et le pluriel`() {
-        assertEquals("Aucun modèle disponible", modelCountLabel(0))
-        assertEquals("1 modèle disponible", modelCountLabel(1))
-        assertEquals("13 modèles disponibles", modelCountLabel(13))
     }
 
     @Test

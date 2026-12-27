@@ -26,11 +26,12 @@ paramètres de génération, raisonnement visible, coûts.
 **Trois fournisseurs, un geste pour changer**
 - Une clé **Fireworks** (facturation à l'usage), **Featherless** (abonnement forfaitaire) et/ou **NanoGPT** (abonnement ou
   paiement à l'usage).
-- Le **mode actif** se change d'un geste, dans les Réglages ou en haut du sélecteur de modèle :
+- **Un seul champ** pour coller une clé : l'app reconnaît le service toute seule. « Ajouter une clé » pour en avoir plusieurs.
+- Avec plusieurs clés, le service actif se change d'un geste, dans les Réglages ou en haut du sélecteur de modèle :
   la liste, le modèle par défaut et les nouveaux chats suivent. Un chat garde son fournisseur : tu peux rouvrir un chat
-  Featherless en mode Fireworks.
+  Featherless quand Fireworks est actif.
 - Featherless : ~7 500 modèles recherchables, badge « vision », modèles **verrouillés** (HuggingFace) ou **hors de ton plan**
-  signalés, coût de **concurrence** (⚡×N), contexte effectif borné par ton plan, carte « Plan Featherless » dans les Réglages.
+  signalés, coût de **concurrence** (⚡×N), contexte effectif borné par ton plan, plan affiché dans les Réglages.
 - NanoGPT : ~600 modèles, modèles de ton abonnement marqués **Inclus** et classés en premier, modèles **hors abonnement**
   signalés, quota de la semaine et solde dans les Réglages.
 
@@ -54,7 +55,7 @@ paramètres de génération, raisonnement visible, coûts.
   quel que soit le modèle, et conservés quand tu fermes l'app.
 
 **Coûts**
-- Fireworks : icônes **`$` à `$$$$`** à côté de chaque modèle (indicatif, table de prix datée) et carte « Dépenses & crédit »
+- Fireworks : icônes **`$` à `$$$$`** à côté de chaque modèle (indicatif, table de prix datée) et carte « Compte Fireworks »
   dans les Réglages (dépenses du mois lues sur ton compte, crédit estimé à partir du solde que tu saisis).
 - NanoGPT : mêmes icônes, calculées sur les prix de son API ; « Inclus » remplace le `$` si ton abonnement couvre le modèle.
 - Featherless : pas de prix par token (abonnement forfaitaire), donc pas de `$` ni de carte de dépenses.
@@ -63,9 +64,9 @@ paramètres de génération, raisonnement visible, coûts.
 
 1. Depuis ton téléphone, ouvre la [release `latest`](https://github.com/17h59/fireworks/releases/tag/latest)
    et télécharge `fw-chat.apk` (autorise l'installation depuis ce navigateur si Android le demande).
-2. Au premier lancement, choisis ton fournisseur puis colle ta **clé API** (créée sur
+2. Au premier lancement, colle ta **clé API** (créée sur
    [fireworks.ai](https://fireworks.ai), [featherless.ai](https://featherless.ai) ou [nano-gpt.com](https://nano-gpt.com)). Elle est stockée **chiffrée**
-   via l'Android Keystore. Tu pourras ajouter d'autres clés plus tard dans les Réglages.
+   via l'Android Keystore. Tu pourras ajouter d'autres clés dans les Réglages.
 3. Choisis un modèle, écris, c'est parti.
 
 L'APK est reconstruit automatiquement à chaque push sur `main` : la release `latest` est toujours à jour, et

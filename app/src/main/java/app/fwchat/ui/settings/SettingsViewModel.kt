@@ -53,7 +53,6 @@ data class SettingsUiState(
     /** Modèle par défaut du fournisseur ACTIF. */
     val defaultModelId: String? = null,
     val models: List<ModelInfo> = emptyList(),
-    val refreshingModels: Boolean = false,
     val defaultPromptId: String? = null,
     val prompts: List<SystemPrompt> = emptyList(),
     /** null tant que les réglages ne sont pas chargés. Valeur locale: reflète l'édition en cours (debounce). */
@@ -93,7 +92,6 @@ class SettingsViewModel(
         val keyError: String? = null,
         val planLoading: Boolean = false,
         val planError: String? = null,
-        val refreshingModels: Boolean = false,
         val params: GenParams? = null,
         val backupOp: BackupOp? = null,
     )
@@ -122,7 +120,6 @@ class SettingsViewModel(
             planError = l.planError,
             defaultModelId = s.defaultModelId,
             models = ms,
-            refreshingModels = l.refreshingModels,
             // Un défaut dont le prompt a disparu vaut « aucun » (remis à zéro en base par l'init).
             defaultPromptId = s.defaultSystemPromptId?.takeUnless { isStaleDefaultPrompt(it, ps) },
             prompts = ps,
@@ -190,7 +187,7 @@ class SettingsViewModel(
         local.update { if (it.keyError != null) it.copy(keyError = null, keyProvider = null) else it }
     }
 
-    /** Segment des fournisseurs: change de mode. Sans clé pour ce fournisseur, rien (l'UI ouvre l'ajout). */
+    /** Segment des fournisseurs: change de mode. Sans clé pour ce fournisseur, rien. */
     fun selectProvider(provider: Provider) {
         viewModelScope.launch {
             try {
@@ -207,9 +204,9 @@ class SettingsViewModel(
     /**
      * Enregistre la clé de [provider] (ajout ou remplacement) puis vérifie qu'elle fonctionne en rechargeant ses
      * modèles. En cas d'échec (ou d'annulation), l'ancienne clé de CE fournisseur est restaurée (ou effacée).
-     * Une clé ajoutée pour un fournisseur qui n'en avait pas active son mode.
+     * Une clé ajoutée pour un fournisseur qui n'en avait pas l'active; [activate] l'active dans tous les cas.
      */
-    fun replaceKey(provider: Provider, rawKey: String) {
+    fun replaceKey(provider: Provider, rawKey: String, activate: Boolean = false) {
         val key = rawKey.trim()
         if (local.value.validatingKey) return
         if (key.isEmpty()) {
@@ -247,7 +244,7 @@ class SettingsViewModel(
             if (success) {
                 runCatching { applyDefaultModelIfNeeded(settings, models, provider) }
                 var switched = false
-                if (old == null) {
+                if (old == null || activate) {
                     // Nouveau fournisseur: on passe dessus (la clé vient d'être validée, donc l'activation est acceptée).
                     switched = runCatching {
                         if (settings.settings.first().activeProvider != provider) {
@@ -261,8 +258,8 @@ class SettingsViewModel(
                 local.update { it.copy(validatingKey = false, keyProvider = null, keyError = null) }
                 eventChannel.trySend(SettingsEvent.KeyReplaced)
                 post(
-                    "Clé ${provider.label} enregistrée : ${provider.label} l'a acceptée." +
-                        if (switched) " Mode ${provider.label} activé." else "",
+                    "Clé ${provider.label} enregistrée." +
+                        if (switched) " ${provider.label} est maintenant actif." else "",
                 )
             } else {
                 local.update {
@@ -306,7 +303,7 @@ class SettingsViewModel(
             } else if (wasActive) {
                 switchedTo = s.activeProvider
             }
-            post("Clé ${provider.label} supprimée." + (switchedTo?.let { " Mode ${it.label} activé." } ?: ""))
+            post("Clé ${provider.label} supprimée." + (switchedTo?.let { " ${it.label} est maintenant actif." } ?: ""))
         }
     }
 
@@ -352,35 +349,12 @@ class SettingsViewModel(
         } catch (e: Exception) {
             Result.failure(e)
         }
-        if (result.isSuccess && provider == Provider.FEATHERLESS) runCatching { models.refreshPlan() }
+        if (result.isSuccess) {
+            runCatching { applyDefaultModelIfNeeded(settings, models, provider) }
+            if (provider == Provider.FEATHERLESS) runCatching { models.refreshPlan() }
+        }
         // Les erreurs lisibles remplacent les messages bruts de l'API.
         return result.fold({ result }, { Result.failure(IllegalStateException(describeNetworkError(it, provider))) })
-    }
-
-    /** Bouton « Recharger la liste des modèles »: résultat en message (nombre de modèles ou erreur). */
-    fun refreshModels() {
-        if (local.value.refreshingModels) return
-        local.update { it.copy(refreshingModels = true) }
-        viewModelScope.launch {
-            var provider = Provider.FIREWORKS
-            try {
-                provider = settings.settings.first().activeProvider
-                val result = models.refresh(provider)
-                if (result.isSuccess) {
-                    runCatching { applyDefaultModelIfNeeded(settings, models, provider) }
-                    if (provider == Provider.FEATHERLESS) runCatching { models.refreshPlan() }
-                    post(modelCountLabel(models.modelsFor(provider).first().size) + ".")
-                } else {
-                    post(describeNetworkError(result.exceptionOrNull(), provider))
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                post(describeNetworkError(e, provider))
-            } finally {
-                local.update { it.copy(refreshingModels = false) }
-            }
-        }
     }
 
     // ------------------------------------------------------------------ paramètres de génération

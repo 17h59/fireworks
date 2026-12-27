@@ -155,9 +155,8 @@ class GenParamsLogicTest {
 
     @Test
     fun descriptionAccessibleDesSegments() {
-        assertEquals("Fireworks, sélectionné", providerSegmentDescription(app.fwchat.domain.Provider.FIREWORKS, true, true))
-        assertEquals("Featherless, sans clé", providerSegmentDescription(app.fwchat.domain.Provider.FEATHERLESS, false, false))
-        assertEquals("Featherless", providerSegmentDescription(app.fwchat.domain.Provider.FEATHERLESS, false, true))
+        assertEquals("Fireworks, sélectionné", providerSegmentDescription(app.fwchat.domain.Provider.FIREWORKS, true))
+        assertEquals("Featherless", providerSegmentDescription(app.fwchat.domain.Provider.FEATHERLESS, false))
     }
 
     @Test

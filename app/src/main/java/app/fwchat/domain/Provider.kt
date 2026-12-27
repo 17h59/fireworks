@@ -40,3 +40,21 @@ data class PlanInfo(
     val concurrency: Int?,
     val credits: Double?,
 )
+
+private val KEY_PREFIXES = mapOf(
+    "fw_" to Provider.FIREWORKS,
+    "rc_" to Provider.FEATHERLESS,
+    "sk-nano-" to Provider.NANOGPT,
+)
+
+/**
+ * Service auquel appartient une clé API, d'après son préfixe. null = format inconnu (dont les anciennes clés NanoGPT,
+ * de simples UUID): il faut alors le demander, jamais essayer la clé auprès de plusieurs services.
+ */
+fun detectProvider(key: String): Provider? {
+    val k = key.trim()
+    return KEY_PREFIXES.entries.firstOrNull { (prefix, _) -> k.startsWith(prefix) && k.length > prefix.length }?.value
+}
+
+/** Début de saisie d'un préfixe connu (« sk-na »): trop tôt pour dire que le service n'est pas reconnu. */
+fun mayBecomeKnownKey(key: String): Boolean = key.trim().let { k -> KEY_PREFIXES.keys.any { it.startsWith(k) } }

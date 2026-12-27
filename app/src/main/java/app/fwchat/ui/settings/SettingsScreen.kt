@@ -65,14 +65,20 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import app.fwchat.AppContainer
 import app.fwchat.BuildConfig
 import app.fwchat.ui.common.CostBadge
-import app.fwchat.ui.common.GenParamsEditor
+import app.fwchat.ui.common.GenParamsSheet
+import app.fwchat.ui.common.KeyEntry
 import app.fwchat.ui.common.ModelPickerSheet
 import app.fwchat.ui.common.PromptPickerSheet
 import app.fwchat.ui.common.ProviderSegments
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.filled.Add
+import app.fwchat.domain.AccountRepository
+import app.fwchat.domain.BillingRepository
 import app.fwchat.domain.ModelInfo
+import kotlinx.coroutines.CoroutineScope
 import app.fwchat.domain.Provider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -80,13 +86,16 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 /**
- * Écran de réglages: une seule page défilante, découpée en sections (clé API, modèle, prompt système,
- * paramètres de génération, sauvegarde, à propos). On n'en sort que vers la bibliothèque de prompts.
+ * Écran de réglages: une seule page défilante et courte (clés, compte actif, nouveaux chats, conversations,
+ * sauvegarde); les choix s'ouvrent dans une feuille du bas. On n'en sort que vers la bibliothèque de prompts.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
-    container: AppContainer,
+    billing: BillingRepository,
+    account: AccountRepository,
+    /** Scope applicatif: une lecture de compte va au bout même si l'écran est quitté. */
+    appScope: CoroutineScope,
     onBack: () -> Unit,
     onOpenPrompts: () -> Unit,
     onApiKeyRemoved: () -> Unit,
@@ -96,17 +105,17 @@ fun SettingsScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
 
-    // Fournisseur dont le champ de clé est ouvert (nom de l'enum), null = aucun.
+    // Feuille de clé ouverte: ajout, ou clé enregistrée touchée ([editingName], nom de l'enum).
+    var showKeySheet by rememberSaveable { mutableStateOf(false) }
     var editingName by rememberSaveable { mutableStateOf<String?>(null) }
     val editingProvider = editingName?.let { n -> Provider.entries.firstOrNull { it.name == n } }
-    var newKey by rememberSaveable { mutableStateOf("") }
-    var keyVisible by rememberSaveable { mutableStateOf(false) }
+    var keyText by rememberSaveable { mutableStateOf("") }
+    var keyChosen by rememberSaveable { mutableStateOf<Provider?>(null) }
     var removeName by rememberSaveable { mutableStateOf<String?>(null) }
     val removeProvider = removeName?.let { n -> Provider.entries.firstOrNull { it.name == n } }
     var showModels by rememberSaveable { mutableStateOf(false) }
+    var showParams by rememberSaveable { mutableStateOf(false) }
     var showPrompts by rememberSaveable { mutableStateOf(false) }
     var importUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var confirmReplaceAll by rememberSaveable { mutableStateOf(false) }
@@ -120,9 +129,8 @@ fun SettingsScreen(
                     launch { snackbar.showSnackbar(event.text) }
                 }
                 SettingsEvent.KeyReplaced -> {
-                    editingName = null
-                    newKey = ""
-                    keyVisible = false
+                    showKeySheet = false
+                    keyText = ""
                 }
                 SettingsEvent.ApiKeyRemoved -> currentOnApiKeyRemoved()
             }
@@ -176,6 +184,9 @@ fun SettingsScreen(
             )
         },
     ) { padding ->
+        val defaultModelInfo = remember(state.models, state.defaultModelId) {
+            state.models.firstOrNull { it.id == state.defaultModelId }
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -183,177 +194,80 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp),
         ) {
-            // ------------------------------------------------------------ fournisseur et clés
-            Section("Fournisseur") {
+            // ------------------------------------------------------------ clés API
+            fun openKeySheet(provider: Provider?) {
+                keyText = ""
+                keyChosen = provider
+                editingName = provider?.name
+                viewModel.clearKeyError()
+                showKeySheet = true
+            }
+            Section("Clés API") {
                 ProviderSegments(
                     selected = state.activeProvider,
                     providersWithKey = state.providersWithKey,
-                    onSelect = { p ->
-                        if (p in state.providersWithKey) {
-                            viewModel.selectProvider(p)
-                        } else {
-                            // Pas de clé: on ouvre directement le champ d'ajout.
-                            newKey = ""
-                            keyVisible = false
-                            viewModel.clearKeyError()
-                            editingName = p.name
-                        }
-                    },
+                    onSelect = viewModel::selectProvider,
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
-                for (provider in Provider.entries) {
-                    val hasKey = provider in state.providersWithKey
-                    ProviderKeyRow(
+                Provider.entries.filter { it in state.providersWithKey }.forEach { provider ->
+                    SavedKeyRow(
                         provider = provider,
                         active = provider == state.activeProvider,
-                        hasKey = hasKey,
                         hint = state.keyHints[provider],
-                        editing = editingProvider == provider,
-                        validating = state.validatingKey && state.keyProvider == provider,
-                        error = state.keyError.takeIf { state.keyProvider == provider },
-                        newKey = newKey,
-                        keyVisible = keyVisible,
-                        onNewKeyChange = { newKey = it; viewModel.clearKeyError() },
-                        onToggleVisible = { keyVisible = !keyVisible },
-                        onStartEdit = {
-                            newKey = ""
-                            keyVisible = false
-                            viewModel.clearKeyError()
-                            editingName = provider.name
-                        },
-                        onCancel = {
-                            editingName = null
-                            newKey = ""
-                            keyVisible = false
-                            viewModel.clearKeyError()
-                        },
-                        onPaste = {
-                            scope.launch {
-                                val text = clipboard.getClipEntry()?.clipData?.takeIf { it.itemCount > 0 }
-                                    ?.getItemAt(0)?.text?.toString()
-                                if (!text.isNullOrBlank()) {
-                                    newKey = text.trim()
-                                    viewModel.clearKeyError()
-                                }
-                            }
-                        },
-                        onSubmit = { viewModel.replaceKey(provider, newKey) },
-                        onRemove = { removeName = provider.name },
+                        onClick = { openKeySheet(provider) },
                     )
+                }
+                TextButton(
+                    onClick = { openKeySheet(null) },
+                    modifier = Modifier.padding(horizontal = 4.dp).heightIn(min = 48.dp),
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Text("Ajouter une clé", Modifier.padding(start = 8.dp))
                 }
             }
 
-            SectionDivider()
-
-            // ------------------------------------------------------------ modèle par défaut
-            val defaultModelInfo = remember(state.models, state.defaultModelId) {
-                state.models.firstOrNull { it.id == state.defaultModelId }
+            // ------------------------------------------------------------ compte du fournisseur actif
+            if (state.hasApiKey) {
+                Section("Compte ${state.activeProvider.label}") {
+                    when (state.activeProvider) {
+                        Provider.FIREWORKS -> BillingCard(billing = billing, scope = appScope)
+                        Provider.NANOGPT -> NanoGptAccountCard(
+                            repository = account,
+                            scope = appScope,
+                            keyHint = state.keyHints[Provider.NANOGPT],
+                        )
+                        Provider.FEATHERLESS -> PlanCard(
+                            plan = state.plan,
+                            loading = state.planLoading,
+                            error = state.planError,
+                            onReload = viewModel::loadPlan,
+                        )
+                    }
+                }
             }
-            Section("Modèle par défaut (${state.activeProvider.label})") {
-                ClickableRow(
-                    title = modelSummary(state.defaultModelId, state.models, state.plan),
-                    subtitle = "Utilisé pour les nouveaux chats",
+
+            // ------------------------------------------------------------ chats
+            Section("Chats") {
+                SettingRow(
+                    label = "Modèle par défaut",
+                    value = modelSummary(state.defaultModelId, state.models, state.plan),
                     onClick = { showModels = true },
                     costModelId = state.defaultModelId?.takeIf { state.activeProvider != Provider.FEATHERLESS },
                     costModel = defaultModelInfo,
                 )
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TextButton(
-                        onClick = viewModel::refreshModels,
-                        enabled = !state.refreshingModels,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) {
-                        if (state.refreshingModels) {
-                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                            Text("  Rechargement…")
-                        } else {
-                            Text("Recharger la liste des modèles")
-                        }
-                    }
-                }
-                Text(
-                    modelCountLabel(state.models.size),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-            }
-
-            SectionDivider()
-
-            when (state.activeProvider) {
-              Provider.FIREWORKS -> {
-                // -------------------------------------------------------- dépenses et crédit (Fireworks seulement)
-                Section("Dépenses & crédit") {
-                    BillingCard(billing = container.billing, scope = container.appScope)
-                }
-              }
-              Provider.NANOGPT -> Section("Compte NanoGPT") {
-                  NanoGptAccountCard(
-                      repository = container.nanoGptAccount,
-                      scope = container.appScope,
-                      keyHint = state.keyHints[Provider.NANOGPT],
-                  )
-              }
-              Provider.FEATHERLESS -> {
-                // -------------------------------------------------------- plan Featherless
-                Section("Plan Featherless") {
-                    PlanCard(
-                        plan = state.plan,
-                        loading = state.planLoading,
-                        error = state.planError,
-                        onReload = viewModel::loadPlan,
-                    )
-                }
-              }
-            }
-
-            SectionDivider()
-
-            // ------------------------------------------------------------ prompt système par défaut
-            Section("Prompt système par défaut") {
-                ClickableRow(
-                    title = promptLabel(state.defaultPromptId, state.prompts),
-                    subtitle = "Copié dans chaque nouveau chat",
+                SettingRow(
+                    label = "Prompt système par défaut",
+                    value = promptLabel(state.defaultPromptId, state.prompts),
                     onClick = { showPrompts = true },
                 )
-                TextButton(
-                    onClick = onOpenPrompts,
-                    modifier = Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp),
-                ) { Text("Gérer mes prompts système") }
+                SettingRow(label = "Mes prompts système", onClick = onOpenPrompts)
+                SettingRow(label = "Paramètres de génération", onClick = { showParams = true })
             }
-
-            SectionDivider()
-
-            // ------------------------------------------------------------ paramètres de génération
-            Section("Paramètres de génération") {
-                Text(
-                    "Appliqués à toutes tes conversations.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                )
-                val params = state.params
-                if (params != null) {
-                    GenParamsEditor(
-                        params = params,
-                        onChange = viewModel::onParamsChange,
-                        modelId = state.defaultModelId,
-                        reasoningEfforts = defaultModelInfo?.reasoningEfforts,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    )
-                }
-            }
-
-            SectionDivider()
 
             // ------------------------------------------------------------ sauvegarde
             Section("Sauvegarde") {
                 Text(
-                    "Tout est stocké uniquement sur ton téléphone ; la sauvegarde n'inclut pas ta clé API.",
+                    "Chats et prompts, sans tes clés API.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -368,38 +282,29 @@ fun SettingsScreen(
                     )
                 }
                 FlowRow(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     OutlinedButton(
                         enabled = !busy,
                         modifier = Modifier.heightIn(min = 48.dp),
                         onClick = { exportLauncher.launch(backupFileName(LocalDate.now())) },
-                    ) { Text("Exporter mes données") }
+                    ) { Text("Exporter") }
                     OutlinedButton(
                         enabled = !busy,
                         modifier = Modifier.heightIn(min = 48.dp),
                         onClick = { importLauncher.launch(arrayOf("*/*")) },
-                    ) { Text("Importer une sauvegarde") }
+                    ) { Text("Importer") }
                 }
             }
 
-            SectionDivider()
-
             // ------------------------------------------------------------ à propos
-            Section("À propos") {
-                Text(
-                    "FW Chat, version ${BuildConfig.VERSION_NAME}",
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-                Text(
-                    "Application locale pour Fireworks AI, Featherless et NanoGPT. Aucune donnée ne quitte ton téléphone hormis les requêtes d'inférence.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                )
-            }
+            Text(
+                "FW Chat ${BuildConfig.VERSION_NAME} · Tout reste sur ton téléphone, sauf les messages envoyés au service choisi.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
+            )
         }
     }
 
@@ -417,13 +322,6 @@ fun SettingsScreen(
                 showModels = false
             },
             onSwitchProvider = viewModel::selectProvider,
-            onAddKey = { p ->
-                showModels = false
-                newKey = ""
-                keyVisible = false
-                viewModel.clearKeyError()
-                editingName = p.name
-            },
             onRefresh = viewModel::refreshModelsForSheet,
             onDismiss = { showModels = false },
         )
@@ -437,6 +335,45 @@ fun SettingsScreen(
                 showPrompts = false
             },
             onDismiss = { showPrompts = false },
+        )
+    }
+    if (showParams) {
+        state.params?.let { params ->
+            GenParamsSheet(
+                params = params,
+                onChange = viewModel::onParamsChange,
+                modelId = state.defaultModelId,
+                reasoningEfforts = state.models.firstOrNull { it.id == state.defaultModelId }?.reasoningEfforts,
+                onDismiss = {
+                    viewModel.flushParams()
+                    showParams = false
+                },
+            )
+        }
+    }
+    if (showKeySheet) {
+        val entry = KeyEntry(keyText, keyChosen)
+        ApiKeySheet(
+            replacing = editingProvider,
+            entry = entry,
+            onEntryChange = {
+                keyText = it.key
+                keyChosen = it.chosen
+                viewModel.clearKeyError()
+            },
+            withKey = state.providersWithKey,
+            validating = state.validatingKey,
+            error = state.keyError,
+            onSubmit = { entry.provider?.let { viewModel.replaceKey(it, keyText, activate = editingProvider == null) } },
+            onRemove = {
+                showKeySheet = false
+                removeName = editingName
+            },
+            onDismiss = {
+                showKeySheet = false
+                keyText = ""
+                viewModel.clearKeyError()
+            },
         )
     }
     if (removeProvider != null) {
@@ -535,8 +472,8 @@ internal fun removeKeyConsequence(target: Provider, active: Provider, withKey: S
     val other = withKey.firstOrNull { it != target }
     return when {
         other == null -> "Il faudra saisir une clé pour continuer à discuter."
-        target == active -> "Le mode ${other.label} sera activé."
-        else -> "Le mode ${active.label} reste actif."
+        target == active -> "${other.label} deviendra actif."
+        else -> "${active.label} reste actif."
     }
 }
 
@@ -553,34 +490,39 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
     }
 }
 
+/** Ligne cliquable: libellé et, dessous, la valeur actuelle éventuelle. */
 @Composable
-private fun SectionDivider() {
-    HorizontalDivider(Modifier.padding(top = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
-}
-
-@Composable
-private fun ClickableRow(title: String, subtitle: String, onClick: () -> Unit, costModelId: String? = null, costModel: ModelInfo? = null) {
+private fun SettingRow(
+    label: String,
+    onClick: () -> Unit,
+    value: String? = null,
+    costModelId: String? = null,
+    costModel: ModelInfo? = null,
+) {
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
+            .heightIn(min = 48.dp)
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f, fill = false))
-                if (costModelId != null) {
-                    androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
-                    if (costModel != null) CostBadge(costModel) else CostBadge(costModelId)
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            if (value != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        value,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (costModelId != null) {
+                        Spacer(Modifier.width(6.dp))
+                        if (costModel != null) CostBadge(costModel) else CostBadge(costModelId)
+                    }
                 }
             }
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
         Icon(
             Icons.AutoMirrored.Filled.KeyboardArrowRight,
