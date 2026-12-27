@@ -188,10 +188,11 @@ class FakeChatEngine : ChatEngine {
     override val streaming: StateFlow<Map<String, StreamingText>> = MutableStateFlow(emptyMap())
     val generating = MutableStateFlow<Set<String>>(emptySet())
     override val generatingChats: StateFlow<Set<String>> = generating
+    override val droppedImages = MutableStateFlow<Map<String, Int>>(emptyMap())
     override val events: SharedFlow<EngineEvent> = MutableSharedFlow()
     val stopped = mutableListOf<String>()
-    override fun send(chatId: String, text: String) = Unit
-    override fun editAndResend(userMessageId: String, newText: String) = Unit
+    override fun send(chatId: String, text: String, images: List<String>) = Unit
+    override fun editAndResend(userMessageId: String, newText: String, images: List<String>?) = Unit
     override fun regenerate(assistantMessageId: String) = Unit
     override fun stop(chatId: String) { stopped += chatId }
 }
@@ -223,21 +224,22 @@ class FakeChatRepoForDrawer(initial: List<ChatSummary> = emptyList()) : ChatRepo
     override suspend fun getMessage(messageId: String): Message? = TODO()
     override suspend fun createChat(modelId: String, systemPrompt: SystemPrompt?, params: GenParams): String = TODO()
     override suspend fun updateChatSettings(chatId: String, modelId: String?, params: GenParams?) = TODO()
-    override suspend fun addUserMessage(chatId: String, parentId: String?, content: String): Message = TODO()
+    override suspend fun addUserMessage(chatId: String, parentId: String?, content: String, images: List<String>): Message = TODO()
     override suspend fun addAssistantPlaceholder(chatId: String, parentId: String, modelId: String): Message = TODO()
     override suspend fun updateStreaming(messageId: String, content: String, reasoning: String?) = TODO()
     override suspend fun finishMessage(
         messageId: String, status: MessageStatus, finishReason: String?, error: String?,
         promptTokens: Int?, completionTokens: Int?, reasoningTokens: Int?,
     ) = TODO()
-    override suspend fun editInPlace(messageId: String, content: String) = TODO()
-    override suspend fun editUserAsBranch(messageId: String, newContent: String): Message = TODO()
+    override suspend fun editInPlace(messageId: String, content: String, images: List<String>?) = TODO()
+    override suspend fun editUserAsBranch(messageId: String, newContent: String, images: List<String>?): Message = TODO()
     override suspend fun addAssistantSibling(messageId: String, modelId: String): Message = TODO()
     override suspend fun selectSibling(messageId: String) = TODO()
     override suspend fun deleteSubtree(messageId: String) = TODO()
     override suspend fun recoverInterrupted() = TODO()
-    override suspend fun exportAll(): String = TODO()
-    override suspend fun importAll(json: String, replace: Boolean) = TODO()
+    override suspend fun cleanImages() = Unit
+    override suspend fun exportBackup(out: java.io.OutputStream) = TODO()
+    override suspend fun importBackup(input: java.io.InputStream, replace: Boolean) = TODO()
 }
 
 fun message(id: String, chatId: String = "c") = Message(

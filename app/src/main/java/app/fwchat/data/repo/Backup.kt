@@ -14,7 +14,8 @@ internal data class BackupFile(
 ) {
     companion object {
         const val FORMAT = "fwchat-backup"
-        const val VERSION = 1
+        /** 2: images jointes (archive ZIP). */
+        const val VERSION = 2
     }
 }
 
@@ -60,4 +61,6 @@ internal data class BackupMessage(
     val promptTokens: Int? = null,
     val completionTokens: Int? = null,
     val reasoningTokens: Int? = null,
+    /** Depuis la version 2: noms des entrées `images/…` de l'archive. */
+    val images: List<String> = emptyList(),
 )

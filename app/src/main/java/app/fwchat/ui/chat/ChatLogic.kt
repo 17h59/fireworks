@@ -6,6 +6,7 @@ import app.fwchat.domain.MessageStatus
 import app.fwchat.domain.Role
 import app.fwchat.domain.StreamingText
 import app.fwchat.domain.SystemPrompt
+import app.fwchat.domain.plainText
 import app.fwchat.domain.shortModelName
 import app.fwchat.ui.common.formatInt
 import app.fwchat.ui.prompts.resolvePlaceholders
@@ -101,7 +102,7 @@ object ConversationFormatter {
                     append(" :\n")
                 }
             }
-            val text = live[m.id]?.content ?: m.content
+            val text = m.plainText(live[m.id]?.content ?: m.content)
             append(text.trimEnd())
             when (m.status) {
                 MessageStatus.ERROR -> append("\n[Erreur : ").append(m.error ?: "inconnue").append(']')
@@ -132,7 +133,7 @@ fun Message.isTruncated(): Boolean =
 
 /** Ce que l'utilisateur peut faire face à une erreur de génération. */
 enum class ErrorKind {
-    INVALID_KEY, MODEL_NOT_FOUND, CUT_DURING_REASONING,
+    INVALID_KEY, MODEL_NOT_FOUND, NO_IMAGE_INPUT, CUT_DURING_REASONING,
     /** Featherless: modèle verrouillé (HuggingFace). */
     MODEL_GATED,
     /** Modèle hors du plan (Featherless), de l'abonnement ou des droits de la clé (NanoGPT). */
@@ -155,6 +156,7 @@ object ErrorKinds {
         val t = error?.lowercase() ?: return ErrorKind.OTHER
         return when {
             "clé api" in t && ("invalide" in t || "manquante" in t) -> ErrorKind.INVALID_KEY
+            "n'accepte pas les images" in t -> ErrorKind.NO_IMAGE_INPUT
             "modèle introuvable" in t -> ErrorKind.MODEL_NOT_FOUND
             "modèle est verrouillé" in t -> ErrorKind.MODEL_GATED
             "hors de ton plan" in t || "hors de ton abonnement" in t || "accès refusé par" in t -> ErrorKind.MODEL_NOT_IN_PLAN

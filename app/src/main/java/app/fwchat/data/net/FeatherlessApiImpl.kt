@@ -207,7 +207,7 @@ internal class FeatherlessApiImpl(
                     request.messages.forEach { m ->
                         addJsonObject {
                             put("role", m.role)
-                            put("content", m.content)
+                            putContent(m)
                         }
                     }
                 }
@@ -256,6 +256,7 @@ internal fun mapFeatherlessError(httpCode: Int, body: String, retryAfter: String
         ?: root?.str("message") ?: body.take(300).ifBlank { "HTTP $httpCode" }
     val code = (err?.str("code") ?: root?.str("code"))?.lowercase()
     val lower = message.lowercase()
+    mapPayloadError(httpCode, message, code)?.let { return it }
     return when {
         httpCode == 401 || code == "unauthorized" -> FireworksException.Unauthorized(message)
         httpCode == 402 || code == "payment_required" ->

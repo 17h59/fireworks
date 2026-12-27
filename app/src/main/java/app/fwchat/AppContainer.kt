@@ -6,6 +6,7 @@ import androidx.core.content.ContextCompat
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import app.fwchat.data.db.AppDatabase
 import app.fwchat.data.db.build
+import app.fwchat.data.image.ImageFileStore
 import app.fwchat.data.net.AccountRepositoryImpl
 import app.fwchat.data.net.BillingRepositoryImpl
 import app.fwchat.data.net.ChatEngineImpl
@@ -15,6 +16,7 @@ import app.fwchat.data.net.FeatherlessApiImpl
 import app.fwchat.data.net.FileModelCache
 import app.fwchat.data.net.FilePlanCache
 import app.fwchat.data.net.FireworksApiImpl
+import app.fwchat.data.net.ImagePlanner
 import app.fwchat.data.net.ModelRepositoryImpl
 import app.fwchat.data.net.NanoGptApiImpl
 import app.fwchat.data.prefs.KeystoreSecretStore
@@ -25,6 +27,7 @@ import app.fwchat.domain.AccountRepository
 import app.fwchat.domain.BillingRepository
 import app.fwchat.domain.ChatEngine
 import app.fwchat.domain.ChatRepository
+import app.fwchat.domain.ImageStore
 import app.fwchat.domain.ModelRepository
 import app.fwchat.domain.Provider
 import app.fwchat.domain.ProviderApis
@@ -81,7 +84,9 @@ class AppContainer(context: Context) {
         produceFile = { File(filesDir, "datastore/settings.preferences_pb") },
     )
 
-    val chats: ChatRepository = ChatRepositoryImpl(database)
+    val images: ImageStore = ImageFileStore(appContext, File(filesDir, "images"), File(appContext.cacheDir, "images"))
+    val imagePlanner = ImagePlanner(images)
+    val chats: ChatRepository = ChatRepositoryImpl(database, imageStore = images)
     val prompts: SystemPromptRepository = SystemPromptRepositoryImpl(database)
     private val settingsImpl = SettingsRepositoryImpl(
         dataStore = dataStore,
@@ -131,6 +136,7 @@ class AppContainer(context: Context) {
         apis = apis,
         scope = appScope,
         awaitReady = { recovered.await() },
+        planner = imagePlanner,
     )
 
     init {
@@ -138,6 +144,8 @@ class AppContainer(context: Context) {
         appScope.launch {
             try {
                 chats.recoverInterrupted()
+                // Avant toute génération: aucun envoi ne peut référencer une image pendant le ménage.
+                chats.cleanImages()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

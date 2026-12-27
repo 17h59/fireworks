@@ -69,6 +69,7 @@ import app.fwchat.domain.Message
 import app.fwchat.domain.MessageStatus
 import app.fwchat.domain.StreamingText
 import app.fwchat.domain.ThreadItem
+import app.fwchat.domain.plainText
 import app.fwchat.ui.common.formatInt
 import app.fwchat.ui.markdown.MarkdownBlocksLoader
 import app.fwchat.ui.markdown.MarkdownStyle
@@ -296,7 +297,7 @@ private fun ErrorBlock(m: Message, generating: Boolean, cb: MessageCallbacks) {
             ) {
                 when (kind) {
                     ErrorKind.INVALID_KEY -> TextButton(onClick = cb.onOpenSettings) { Text("Réglages") }
-                    ErrorKind.MODEL_NOT_FOUND, ErrorKind.MODEL_NOT_IN_PLAN ->
+                    ErrorKind.MODEL_NOT_FOUND, ErrorKind.MODEL_NOT_IN_PLAN, ErrorKind.NO_IMAGE_INPUT ->
                         TextButton(onClick = cb.onOpenModels) { Text("Choisir un modèle") }
                     ErrorKind.MODEL_GATED -> {
                         TextButton(onClick = cb.onOpenModels) { Text("Choisir un modèle") }
@@ -370,7 +371,7 @@ internal fun ActionsBar(ti: ThreadItem, assistant: Boolean, generating: Boolean,
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                ActionIcon(Icons.Outlined.ContentCopy, "Copier le message") { cb.onCopy(m.content) }
+                ActionIcon(Icons.Outlined.ContentCopy, "Copier le message") { cb.onCopy(m.plainText()) }
                 ActionIcon(Icons.Outlined.Edit, "Modifier le message", enabled = !generating) { cb.onStartEdit(m.id) }
                 if (assistant) {
                     ActionIcon(Icons.Outlined.Refresh, "Régénérer la réponse", enabled = !generating) {
@@ -436,6 +437,8 @@ private fun ActionIcon(
 internal fun EditBox(message: Message, isUser: Boolean, generating: Boolean, cb: MessageCallbacks) {
     // Jamais de gros texte dans le Bundle (TransactionTooLargeException): au-delà de 50 000 caractères, non sauvegardé.
     var text by rememberSaveable(message.id, stateSaver = BoundedTextSaver) { mutableStateOf(message.content) }
+    var images by rememberSaveable(message.id) { mutableStateOf(message.images) }
+    val valid = text.isNotBlank() || images.isNotEmpty()
     val focus = remember { FocusRequester() }
     LaunchedEffect(message.id) {
         try {
@@ -448,6 +451,9 @@ internal fun EditBox(message: Message, isUser: Boolean, generating: Boolean, cb:
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        if (images.isNotEmpty()) {
+            RemovableImages(images, onRemove = { images = images - it }, onOpen = { cb.onOpenImage(images, it) })
+        }
         OutlinedTextField(
             value = text,
             onValueChange = { text = it },
@@ -459,8 +465,8 @@ internal fun EditBox(message: Message, isUser: Boolean, generating: Boolean, cb:
         )
         if (isUser) {
             Button(
-                onClick = { cb.onSendEdit(message.id, text) },
-                enabled = text.isNotBlank() && !generating,
+                onClick = { cb.onSendEdit(message.id, text, images) },
+                enabled = valid && !generating,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
             ) { Text("Envoyer et régénérer", style = MaterialTheme.typography.titleMedium) }
             FlowRow(
@@ -470,8 +476,8 @@ internal fun EditBox(message: Message, isUser: Boolean, generating: Boolean, cb:
             ) {
                 TextButton(onClick = cb.onCancelEdit, modifier = Modifier.heightIn(min = 48.dp)) { Text("Annuler") }
                 OutlinedButton(
-                    onClick = { cb.onSaveEdit(message.id, text) },
-                    enabled = text.isNotBlank(),
+                    onClick = { cb.onSaveEdit(message.id, text, images) },
+                    enabled = valid,
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) { Text("Enregistrer", style = MaterialTheme.typography.labelMedium) }
             }
@@ -483,8 +489,8 @@ internal fun EditBox(message: Message, isUser: Boolean, generating: Boolean, cb:
             ) {
                 TextButton(onClick = cb.onCancelEdit, modifier = Modifier.heightIn(min = 48.dp)) { Text("Annuler") }
                 Button(
-                    onClick = { cb.onSaveEdit(message.id, text) },
-                    enabled = text.isNotBlank(),
+                    onClick = { cb.onSaveEdit(message.id, text, images) },
+                    enabled = valid,
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) { Text("Enregistrer") }
             }

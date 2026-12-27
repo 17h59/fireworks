@@ -37,6 +37,7 @@ internal fun mapError(httpCode: Int, body: String, retryAfter: String? = null): 
     val msg = message ?: body.take(300).ifBlank { "HTTP $httpCode" }
     val lower = msg.lowercase()
     val codeUp = code?.uppercase()
+    mapPayloadError(httpCode, msg, code?.lowercase())?.let { return it }
     return when {
         httpCode == 401 || httpCode == 403 || codeUp == "UNAUTHORIZED" -> FireworksException.Unauthorized(msg)
         httpCode == 402 || codeUp == "PAYMENT_REQUIRED" || codeUp == "INSUFFICIENT_CREDIT" ->
@@ -86,6 +87,10 @@ fun FireworksException.toUserMessage(): String = when (this) {
     is FireworksException.NoCapacity -> "Capacité insuffisante pour ce modèle. Réessaie plus tard."
     is FireworksException.ModelNotFound ->
         "Modèle introuvable ou indisponible. La liste des modèles a été rechargée: choisis-en un autre."
+    is FireworksException.ImageNotSupported ->
+        "Ce modèle n'accepte pas les images. Choisis un modèle compatible (« vision ») ou retire-les."
+    is FireworksException.RequestTooLarge ->
+        "Envoi trop volumineux: trop d'images ou de texte pour une seule requête. Envoie-les en plusieurs fois ou continue dans un nouveau chat."
     is FireworksException.ContextLengthExceeded ->
         "Conversation trop longue pour ce modèle (contexte dépassé). Raccourcis-la ou choisis un modèle à plus grand contexte."
     is FireworksException.Http -> "Erreur du serveur (HTTP $code)" + detailOf(body)

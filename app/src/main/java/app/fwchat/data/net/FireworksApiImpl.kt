@@ -122,7 +122,7 @@ internal class FireworksApiImpl(
                     request.messages.forEach { m ->
                         addJsonObject {
                             put("role", m.role)
-                            put("content", m.content)
+                            putContent(m)
                         }
                     }
                 }

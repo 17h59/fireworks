@@ -15,6 +15,8 @@ import app.fwchat.domain.SystemPromptRepository
 import app.fwchat.ui.common.modelWarning
 import app.fwchat.ui.shell.applyDefaultModelIfNeeded
 import app.fwchat.ui.shell.containerFactory
+import java.io.InputStream
+import java.io.OutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -392,13 +394,13 @@ class SettingsViewModel(
 
     // ------------------------------------------------------------------ sauvegarde
 
-    /** [write] reçoit le JSON et l'écrit dans le fichier choisi (l'appelant gère le thread d'E/S). */
-    fun export(write: suspend (String) -> Unit) {
+    /** [open] ouvre le fichier de destination. */
+    fun export(open: suspend () -> OutputStream) {
         if (local.value.backupOp != null) return
         local.update { it.copy(backupOp = BackupOp.EXPORTING) }
         viewModelScope.launch {
             try {
-                write(chats.exportAll())
+                open().use { chats.exportBackup(it) }
                 post("Sauvegarde exportée.")
             } catch (e: CancellationException) {
                 throw e
@@ -410,14 +412,13 @@ class SettingsViewModel(
         }
     }
 
-    /** [read] renvoie le contenu du fichier choisi (l'appelant gère le thread d'E/S). */
-    fun import(read: suspend () -> String, replace: Boolean) {
+    /** [open] ouvre le fichier choisi. */
+    fun import(open: suspend () -> InputStream, replace: Boolean) {
         if (local.value.backupOp != null) return
         local.update { it.copy(backupOp = BackupOp.IMPORTING) }
         viewModelScope.launch {
             try {
-                val json = read()
-                chats.importAll(json, replace)
+                open().use { chats.importBackup(it, replace) }
                 post(
                     if (replace) "Sauvegarde importée : tes données ont été remplacées."
                     else "Sauvegarde fusionnée avec tes données.",

@@ -118,6 +118,16 @@ interface MessageDao {
     @Query("UPDATE messages SET content = :content, edited = 1, updatedAt = :now WHERE id = :id")
     suspend fun editContent(id: String, content: String, now: Long): Int
 
+    @Query("UPDATE messages SET images = :images WHERE id = :id")
+    suspend fun setImages(id: String, images: String)
+
+    /** Colonnes `images` non vides de toute la base. */
+    @Query("SELECT images FROM messages WHERE images != ''")
+    suspend fun allImages(): List<String>
+
+    @Query("SELECT images FROM messages WHERE chatId = :chatId AND images != ''")
+    suspend fun imagesOfChat(chatId: String): List<String>
+
     @Query("UPDATE messages SET selectedChildId = :childId WHERE id = :id")
     suspend fun setSelectedChild(id: String, childId: String?)
 

@@ -5,6 +5,7 @@ import app.fwchat.data.encodeParams
 import app.fwchat.data.repo.ThreadLogic
 import app.fwchat.domain.Chat
 import app.fwchat.domain.GenParams
+import app.fwchat.domain.ImageStore
 import app.fwchat.domain.Message
 import app.fwchat.domain.SystemPrompt
 
@@ -54,6 +55,7 @@ internal fun Message.toEntity() = MessageEntity(
     promptTokens = promptTokens,
     completionTokens = completionTokens,
     reasoningTokens = reasoningTokens,
+    images = joinImages(images),
 )
 
 internal fun MessageEntity.toDomain() = Message(
@@ -74,8 +76,12 @@ internal fun MessageEntity.toDomain() = Message(
     promptTokens = promptTokens,
     completionTokens = completionTokens,
     reasoningTokens = reasoningTokens,
+    images = splitImages(images),
 )
 
 internal fun SystemPrompt.toEntity() = SystemPromptEntity(id, name, text, family, createdAt, updatedAt)
 
 internal fun SystemPromptEntity.toDomain() = SystemPrompt(id, name, text, family, createdAt, updatedAt)
+
+internal fun joinImages(names: List<String>): String = names.filter { ImageStore.isValidName(it) }.joinToString(",")
+internal fun splitImages(column: String): List<String> = if (column.isEmpty()) emptyList() else column.split(',')

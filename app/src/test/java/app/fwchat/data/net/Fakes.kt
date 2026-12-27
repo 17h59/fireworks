@@ -70,7 +70,8 @@ class FakeSettings(
 class FakeModelRepository : ModelRepository {
     var refreshCount = 0
     val refreshed = mutableListOf<Provider?>()
-    override val models: Flow<List<ModelInfo>> = MutableStateFlow(emptyList())
+    val list = MutableStateFlow<List<ModelInfo>>(emptyList())
+    override val models: Flow<List<ModelInfo>> = list
     override fun modelsFor(provider: Provider): Flow<List<ModelInfo>> = models
     override val plan: Flow<PlanInfo?> = MutableStateFlow(null)
     override suspend fun refresh(provider: Provider?): Result<Unit> { refreshCount++; refreshed += provider; return Result.success(Unit) }
@@ -188,9 +189,9 @@ class FakeChatRepository : ChatRepository {
     }
     override suspend fun fork(chatId: String, uptoMessageId: String): String = TODO()
 
-    override suspend fun addUserMessage(chatId: String, parentId: String?, content: String): Message {
+    override suspend fun addUserMessage(chatId: String, parentId: String?, content: String, images: List<String>): Message {
         writeError?.let { throw it }
-        return add(chatId, parentId, Role.USER, content)
+        return add(chatId, parentId, Role.USER, content).copy(images = images).also { messages[it.id] = it }
     }
 
     override suspend fun addAssistantPlaceholder(chatId: String, parentId: String, modelId: String): Message {
@@ -219,12 +220,12 @@ class FakeChatRepository : ChatRepository {
         )
     }
 
-    override suspend fun editInPlace(messageId: String, content: String) = TODO()
+    override suspend fun editInPlace(messageId: String, content: String, images: List<String>?) = TODO()
 
-    override suspend fun editUserAsBranch(messageId: String, newContent: String): Message {
+    override suspend fun editUserAsBranch(messageId: String, newContent: String, images: List<String>?): Message {
         writeError?.let { throw it }
         val old = messages.getValue(messageId)
-        return add(old.chatId, old.parentId, Role.USER, newContent)
+        return add(old.chatId, old.parentId, Role.USER, newContent).copy(images = images ?: old.images).also { messages[it.id] = it }
     }
 
     override suspend fun addAssistantSibling(messageId: String, modelId: String): Message {
@@ -241,6 +242,7 @@ class FakeChatRepository : ChatRepository {
             if (m.status == MessageStatus.STREAMING) messages[id] = m.copy(status = MessageStatus.INTERRUPTED)
         }
     }
-    override suspend fun exportAll(): String = TODO()
-    override suspend fun importAll(json: String, replace: Boolean) = TODO()
+    override suspend fun cleanImages() = Unit
+    override suspend fun exportBackup(out: java.io.OutputStream) = TODO()
+    override suspend fun importBackup(input: java.io.InputStream, replace: Boolean) = TODO()
 }

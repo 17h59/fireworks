@@ -1,5 +1,6 @@
 package app.fwchat.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -55,6 +56,8 @@ data class MessageEntity(
     val promptTokens: Int?,
     val completionTokens: Int?,
     val reasoningTokens: Int?,
+    /** Noms de fichiers d'images, séparés par des virgules (vide = aucune). */
+    @ColumnInfo(defaultValue = "") val images: String = "",
 )
 
 @Entity(tableName = "system_prompts")

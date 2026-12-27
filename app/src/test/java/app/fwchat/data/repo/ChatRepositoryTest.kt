@@ -567,7 +567,7 @@ class ChatRepositoryTest {
 
         val json = repo.exportAll()
         assertTrue(json.contains("\"fwchat-backup\""))
-        assertTrue(json.contains("\"version\":1"))
+        assertTrue(json.contains("\"version\":2"))
 
         // Base fraîche + données parasites qui doivent disparaître avec replace=true.
         val db2 = AppDatabase.inMemory(ApplicationProvider.getApplicationContext<Context>())

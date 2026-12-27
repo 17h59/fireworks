@@ -58,6 +58,12 @@ internal abstract class OpenAiCompatClient(
         .callTimeout(0, TimeUnit.SECONDS)
         .build()
 
+    /** Avec des images: envoi long sur un réseau mobile lent, puis lecture des pages avant le premier mot. */
+    private val imageClient: OkHttpClient = streamClient.newBuilder()
+        .writeTimeout(IMAGE_WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .readTimeout(maxOf(streamIdleTimeoutSeconds, IMAGE_READ_TIMEOUT_SECONDS), TimeUnit.SECONDS)
+        .build()
+
     /** URL complète de l'endpoint de chat. */
     protected abstract val chatUrl: String
     protected abstract fun chatBody(request: ChatRequest): String
@@ -166,9 +172,9 @@ internal abstract class OpenAiCompatClient(
             .header("Authorization", "Bearer $apiKey")
             .header("Accept", "text/event-stream")
             .extraHeaders()
-            .post(chatBody(request).toRequestBody(JSON_MEDIA))
+            .post(chatRequestBody(chatBody(request), request, JSON_MEDIA))
             .build()
-        val source = EventSources.createFactory(streamClient)
+        val source = EventSources.createFactory(if (request.hasImages) imageClient else streamClient)
             .newEventSource(httpRequest, SseListener(this, ::mapHttpError))
         awaitClose { source.cancel() }
     }.buffer(Channel.UNLIMITED)
@@ -262,5 +268,8 @@ internal abstract class OpenAiCompatClient(
 
     protected companion object {
         val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
+        /** Par écriture sur la connexion, pas pour l'envoi entier. */
+        private const val IMAGE_WRITE_TIMEOUT_SECONDS = 180L
+        private const val IMAGE_READ_TIMEOUT_SECONDS = 300L
     }
 }

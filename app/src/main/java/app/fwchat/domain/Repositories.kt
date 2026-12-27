@@ -2,6 +2,8 @@ package app.fwchat.domain
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import java.io.InputStream
+import java.io.OutputStream
 
 /** Implémenté par la couche data (Room). Voir docs/ARCHITECTURE.md pour la sémantique des branches. */
 interface ChatRepository {
@@ -25,8 +27,8 @@ interface ChatRepository {
     /** Clone le chemin actif de la racine jusqu'à [uptoMessageId] inclus dans un nouveau chat "Fork de <titre>". Retourne l'id du nouveau chat. */
     suspend fun fork(chatId: String, uptoMessageId: String): String
 
-    /** Ajoute un message utilisateur enfant de [parentId] (null = racine), le sélectionne. Si le titre du chat est vide, le déduit du texte. */
-    suspend fun addUserMessage(chatId: String, parentId: String?, content: String): Message
+    /** Ajoute un message utilisateur enfant de [parentId] (null = racine), le sélectionne. Si le titre du chat est vide, le déduit du texte (« Image » sans texte). */
+    suspend fun addUserMessage(chatId: String, parentId: String?, content: String, images: List<String> = emptyList()): Message
     /** Message assistant vide en status STREAMING, enfant de [parentId], sélectionné. */
     suspend fun addAssistantPlaceholder(chatId: String, parentId: String, modelId: String): Message
     /** Checkpoint pendant le streaming (appelé ~1/s). */
@@ -35,10 +37,10 @@ interface ChatRepository {
         messageId: String, status: MessageStatus, finishReason: String?, error: String?,
         promptTokens: Int?, completionTokens: Int?, reasoningTokens: Int?,
     )
-    /** Modifie le contenu sans créer de branche ni régénérer; edited = true. */
-    suspend fun editInPlace(messageId: String, content: String)
-    /** Édition d'un message utilisateur avec renvoi: nouveau frère (même parent), sélectionné. Retourne le nouveau message. */
-    suspend fun editUserAsBranch(messageId: String, newContent: String): Message
+    /** Modifie le contenu sans créer de branche ni régénérer; edited = true. [images] null = inchangées. */
+    suspend fun editInPlace(messageId: String, content: String, images: List<String>? = null)
+    /** Édition d'un message utilisateur avec renvoi: nouveau frère (même parent), sélectionné. Retourne le nouveau message. [images] null = les mêmes. */
+    suspend fun editUserAsBranch(messageId: String, newContent: String, images: List<String>? = null): Message
     /** Régénération: nouveau frère assistant (même parent) en STREAMING, sélectionné. */
     suspend fun addAssistantSibling(messageId: String, modelId: String): Message
     /** Sélectionne ce message parmi ses frères (flèches < >). */
@@ -48,9 +50,13 @@ interface ChatRepository {
     /** Au démarrage de l'app: les messages restés STREAMING (process tué) passent INTERRUPTED. */
     suspend fun recoverInterrupted()
 
-    /** Sauvegarde/restauration complète en JSON (tout est local, donc indispensable). */
-    suspend fun exportAll(): String
-    suspend fun importAll(json: String, replace: Boolean)
+    /** Supprime les fichiers d'images que plus aucun message n'utilise (au démarrage). */
+    suspend fun cleanImages()
+
+    /** Sauvegarde complète: archive ZIP (JSON + images), écrite en flux. Ne ferme pas [out]. */
+    suspend fun exportBackup(out: OutputStream)
+    /** Restaure une archive [exportBackup] ou une ancienne sauvegarde JSON. Lève [IllegalArgumentException] si invalide. */
+    suspend fun importBackup(input: InputStream, replace: Boolean)
 }
 
 interface SystemPromptRepository {

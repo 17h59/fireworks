@@ -3,11 +3,13 @@ package app.fwchat.ui.chat
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.fwchat.data.net.ImagePlanner
 import app.fwchat.domain.AppDefaults
 import app.fwchat.domain.Chat
 import app.fwchat.domain.ChatEngine
 import app.fwchat.domain.ChatRepository
 import app.fwchat.domain.GenParams
+import app.fwchat.domain.ImageStore
 import app.fwchat.domain.ModelFilter
 import app.fwchat.domain.ModelInfo
 import app.fwchat.domain.ModelRepository
@@ -87,7 +89,18 @@ data class ChatUiState(
     val defaultParams: GenParams = AppDefaults.GEN_PARAMS,
     /** Prompt système par défaut (Réglages), null = aucun. */
     val defaultPromptId: String? = null,
-)
+    /** Images du message en cours de rédaction. */
+    val draftImages: DraftImagesState = DraftImagesState(),
+    /** Images du fil trop anciennes pour tenir dans la dernière requête. */
+    val droppedImages: Int = 0,
+) {
+    /** Le modèle lit-il les images? null = fiche inconnue (liste non chargée). */
+    val vision: Boolean? get() = modelInfo?.supportsImageInput
+    val threadImages: Int get() = thread.sumOf { it.message.images.size }
+    /** Les images du brouillon n'empêchent pas l'envoi. Fiche inconnue: on laisse le serveur trancher. */
+    val imagesSendable: Boolean
+        get() = !draftImages.busy && (draftImages.names.isEmpty() || (vision != false && !draftImages.tooHeavy))
+}
 
 sealed interface ChatUiEvent {
     /**
@@ -122,6 +135,8 @@ class ChatViewModel(
     appScope: CoroutineScope? = null,
     private val paramsDebounceMs: Long = 400,
     private val clock: () -> ZonedDateTime = { ZonedDateTime.now() },
+    imageStore: ImageStore? = null,
+    planner: ImagePlanner? = null,
 ) : ViewModel() {
 
     private val scope: CoroutineScope = appScope ?: viewModelScope
@@ -178,6 +193,11 @@ class ChatViewModel(
         if (chatId == null) d.modelId else (load as? ChatLoad.Loaded)?.chat?.modelId
     }.distinctUntilChanged()
 
+    /** null = écran sans images (tests). */
+    val images: DraftImages? = if (imageStore == null || planner == null) null else {
+        DraftImages(imageStore, planner, viewModelScope, currentModelId.map { it?.let(Provider::fromModelId) }, ::notice)
+    }
+
     /** Liste du fournisseur DU MODÈLE courant (« modèle disponible »); à défaut, celle du fournisseur actif. */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val ownerModelsFlow: Flow<List<ModelInfo>> = currentModelId
@@ -232,7 +252,11 @@ class ChatViewModel(
             .distinctUntilChanged()
             .catch { emit(Defaults(AppDefaults.GEN_PARAMS, null)) }
             .onStart { emit(Defaults(AppDefaults.GEN_PARAMS, null)) }
+        val imagesFlow = combine(images?.state ?: flowOf(DraftImagesState()), engine.droppedImages) { d, dropped ->
+            d to (dropped[chatId] ?: 0)
+        }
         combine(core, extras, threadFailed, defaults) { c, e, failed, d -> buildState(c, e, failed, d) }
+            .combine(imagesFlow) { s, (draftImages, dropped) -> s.copy(draftImages = draftImages, droppedImages = dropped) }
             .stateIn(viewModelScope, SharingStarted.Eagerly, ChatUiState(chatId = chatId, isDraft = chatId == null))
     }
 
@@ -385,10 +409,23 @@ class ChatViewModel(
      * [ChatUiEvent.OpenChat] (`fromDraft`), voir [clearsDraftImmediately].
      */
     fun send(text: String): Boolean {
-        if (text.isBlank()) return false
+        // Lu à la source: l'état combiné peut avoir un temps de retard sur le dernier ajout ou retrait.
+        val names = images?.state?.value?.names.orEmpty()
+        if (text.isBlank() && names.isEmpty()) return false
+        val s = state.value
+        if (images?.state?.value?.busy == true) return false
+        if (names.isNotEmpty() && s.vision == false) {
+            notice(ImageNotices.NO_VISION_DRAFT)
+            return false
+        }
+        if (names.isNotEmpty() && images?.state?.value?.tooHeavy == true) {
+            notice(ImageNotices.TOO_HEAVY)
+            return false
+        }
         if (chatId != null) {
-            if (state.value.generating || !state.value.canSend) return false
-            engine.send(chatId, text)
+            if (s.generating || !s.canSend) return false
+            engine.send(chatId, text, names)
+            images?.clear()
             eventChannel.trySend(ChatUiEvent.ScrollToBottom)
             return true
         }
@@ -406,7 +443,8 @@ class ChatViewModel(
                 // Trace seulement: la source de vérité des paramètres est le réglage global, lu à chaque requête.
                 val global = localParams.value ?: settings.settings.first().defaultParams
                 val id = chats.createChat(modelId, d.promptSnapshot(clock()), global)
-                engine.send(id, text)
+                engine.send(id, text, names)
+                images?.clear()
                 eventChannel.send(ChatUiEvent.OpenChat(id, fromDraft = true))
             } catch (e: CancellationException) {
                 throw e
@@ -468,17 +506,17 @@ class ChatViewModel(
     }
 
     /** « Enregistrer »: modifie le texte sur place (pas de branche, pas de régénération). */
-    fun saveEdit(messageId: String, newText: String) {
+    fun saveEdit(messageId: String, newText: String, images: List<String> = emptyList()) {
         editing.value = null
-        if (newText.isBlank()) return
-        scope.launch { runCatchingNotice { chats.editInPlace(messageId, newText) } }
+        if (newText.isBlank() && images.isEmpty()) return
+        scope.launch { runCatchingNotice { chats.editInPlace(messageId, newText, images) } }
     }
 
     /** « Envoyer » sur un message utilisateur: crée la branche et régénère. */
-    fun sendEdit(messageId: String, newText: String) {
-        if (newText.isBlank() || state.value.generating) return
+    fun sendEdit(messageId: String, newText: String, images: List<String> = emptyList()) {
+        if ((newText.isBlank() && images.isEmpty()) || state.value.generating) return
         editing.value = null
-        engine.editAndResend(messageId, newText)
+        engine.editAndResend(messageId, newText, images)
         eventChannel.trySend(ChatUiEvent.ScrollToBottom)
     }
 

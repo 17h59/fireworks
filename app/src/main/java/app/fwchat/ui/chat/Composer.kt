@@ -24,6 +24,21 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,12 +62,21 @@ internal fun Composer(
     onSend: () -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
+    images: DraftImagesState = DraftImagesState(),
+    /** null = le modèle ne lit pas les images: pas de bouton. */
+    imageActions: ImageActions? = null,
+    /** Remarques discrètes au-dessus du champ. */
+    notes: List<ComposerNote> = emptyList(),
+    onRemoveImage: (String) -> Unit = {},
+    onRemoveAllImages: () -> Unit = {},
+    onCancelImport: () -> Unit = {},
+    onOpenImage: (Int) -> Unit = {},
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surface,
         modifier = modifier.fillMaxWidth(),
     ) {
-        Row(
+        Column(
             // Insets DANS la surface: son fond couvre aussi la zone sous la barre de navigation.
             Modifier
                 .imePadding()
@@ -60,40 +84,120 @@ internal fun Composer(
                 // Paysage: encoche / barres latérales restantes (déjà consommées par navigationBarsPadding exclues).
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                 .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            TextField(
-                value = text,
-                onValueChange = onTextChange,
-                modifier = Modifier.weight(1f),
-                placeholder = { Text("Message…") },
-                minLines = 1,
-                maxLines = 6,
-                shape = RoundedCornerShape(26.dp),
-                textStyle = MaterialTheme.typography.bodyLarge,
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Sentences,
-                    imeAction = ImeAction.Default,
-                ),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    disabledIndicatorColor = Color.Transparent,
-                ),
-            )
-            if (generating) {
-                FilledIconButton(onClick = onStop, modifier = Modifier.size(52.dp)) {
-                    Icon(Icons.Filled.Stop, contentDescription = "Arrêter la génération")
+            for (note in notes) NoteLine(note)
+            images.importing?.let { ImportLine(it, onCancelImport) }
+            if (images.names.isNotEmpty()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        when {
+                            images.checking -> "Préparation des images…"
+                            images.names.size == 1 -> "1 image"
+                            else -> "${images.names.size} images"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f).padding(start = 4.dp),
+                    )
+                    if (images.names.size > 1) TextButton(onClick = onRemoveAllImages) { Text("Tout retirer") }
                 }
-            } else {
-                FilledIconButton(onClick = onSend, enabled = sendEnabled, modifier = Modifier.size(52.dp)) {
-                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Envoyer")
+                RemovableImages(images.names, onRemoveImage, onOpenImage)
+            }
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (imageActions != null) ImageButton(imageActions, enabled = images.importing == null)
+                TextField(
+                    value = text,
+                    onValueChange = onTextChange,
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text("Message…") },
+                    minLines = 1,
+                    maxLines = 6,
+                    shape = RoundedCornerShape(26.dp),
+                    textStyle = MaterialTheme.typography.bodyLarge,
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Sentences,
+                        imeAction = ImeAction.Default,
+                    ),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                        disabledIndicatorColor = Color.Transparent,
+                    ),
+                )
+                if (generating) {
+                    FilledIconButton(onClick = onStop, modifier = Modifier.size(52.dp)) {
+                        Icon(Icons.Filled.Stop, contentDescription = "Arrêter la génération")
+                    }
+                } else {
+                    FilledIconButton(onClick = onSend, enabled = sendEnabled, modifier = Modifier.size(52.dp)) {
+                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Envoyer")
+                    }
                 }
             }
+        }
+    }
+}
+
+/** Ouvre la galerie ou les fichiers. */
+@Immutable
+internal class ImageActions(val onPhotos: () -> Unit, val onFiles: () -> Unit)
+
+@Immutable
+internal data class ComposerNote(val text: String, val warning: Boolean = false)
+
+@Composable
+private fun NoteLine(note: ComposerNote) {
+    Text(
+        note.text,
+        style = MaterialTheme.typography.bodySmall,
+        color = if (note.warning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+    )
+}
+
+@Composable
+private fun ImportLine(progress: ImportProgress, onCancel: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Ajout ${progress.done}/${progress.total}", style = MaterialTheme.typography.labelLarge)
+        LinearProgressIndicator(
+            progress = { progress.done.toFloat() / progress.total.coerceAtLeast(1) },
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onCancel) { Text("Annuler") }
+    }
+}
+
+@Composable
+private fun ImageButton(actions: ImageActions, enabled: Boolean) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.padding(vertical = 2.dp).size(48.dp)) {
+            Icon(Icons.Outlined.Image, contentDescription = "Ajouter des images")
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text("Photos") },
+                leadingIcon = { Icon(Icons.Outlined.PhotoLibrary, contentDescription = null) },
+                onClick = {
+                    open = false
+                    actions.onPhotos()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Fichiers") },
+                leadingIcon = { Icon(Icons.Outlined.Folder, contentDescription = null) },
+                onClick = {
+                    open = false
+                    actions.onFiles()
+                },
+            )
         }
     }
 }

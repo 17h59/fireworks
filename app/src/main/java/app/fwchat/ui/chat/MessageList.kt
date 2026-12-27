@@ -55,6 +55,7 @@ private fun MessageCallbacks.stopFollowingOnThinkingChange(following: MutableSta
     onThinkingShowAll = { id, m -> following.value = false; onThinkingShowAll(id, m) },
     onThinkingShrink = { id, m -> following.value = false; onThinkingShrink(id, m) },
     onOpenSettings = onOpenSettings, onOpenModels = onOpenModels, onOpenParams = onOpenParams,
+    onOpenImage = onOpenImage,
 )
 
 /** Actions déclenchées depuis les messages (créées une seule fois par écran: instance stable). */
@@ -63,8 +64,8 @@ class MessageCallbacks(
     val onCopy: (String) -> Unit,
     val onStartEdit: (String) -> Unit,
     val onCancelEdit: () -> Unit,
-    val onSaveEdit: (messageId: String, text: String) -> Unit,
-    val onSendEdit: (messageId: String, text: String) -> Unit,
+    val onSaveEdit: (messageId: String, text: String, images: List<String>) -> Unit,
+    val onSendEdit: (messageId: String, text: String, images: List<String>) -> Unit,
     val onRegenerate: (String) -> Unit,
     /** « Réessayer » sur une erreur (supprime l'erreur vide précédente une fois la nouvelle génération terminée). */
     val onRetry: (String) -> Unit,
@@ -80,6 +81,8 @@ class MessageCallbacks(
     val onOpenModels: () -> Unit = {},
     /** Réponse tronquée / coupée pendant la réflexion: ouvre les paramètres de génération du chat. */
     val onOpenParams: () -> Unit = {},
+    /** Image en plein écran: toutes celles du message, et celle à montrer d'abord. */
+    val onOpenImage: (images: List<String>, index: Int) -> Unit = { _, _ -> },
 )
 
 private data class FollowSignal(
@@ -263,7 +266,14 @@ private fun LazyListScope.userItems(
         }
         return
     }
-    if (!LongText.isLong(m.content)) {
+    if (m.images.isNotEmpty()) {
+        item(key = "m:${m.id}:images", contentType = "images") {
+            MessageImages(m.images) { cb.onOpenImage(m.images, it) }
+        }
+    }
+    if (m.content.isBlank() && m.images.isNotEmpty()) {
+        // Images seules: pas de bulle vide.
+    } else if (!LongText.isLong(m.content)) {
         item(key = "m:${m.id}:user", contentType = "user") {
             UserBubble(m.content, style)
         }

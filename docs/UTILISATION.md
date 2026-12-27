@@ -15,6 +15,26 @@ Voir [Clés et services](#clés-et-services) pour en utiliser plusieurs.
 - Le bouton d'envoi devient **■** pendant la génération : il l'arrête en conservant le texte déjà reçu.
 - La génération continue si tu quittes l'app (une notification discrète « Réponse en cours… » s'affiche).
 
+## Envoyer des images
+
+Le bouton image apparaît à gauche du champ quand le modèle du chat lit les images (repère-le dans le sélecteur de modèle).
+
+- **Photos** ouvre la galerie : les images partent dans l'ordre où tu les coches. **Fichiers** ouvre tes dossiers : elles
+  sont rangées par nom, page 2 avant page 10. Tu peux ajouter plusieurs lots à la suite, jusqu'à **50 images par message**.
+- Les vignettes sont numérotées dans l'ordre d'envoi. ✕ en retire une, **Tout retirer** les enlève toutes. Le texte est
+  facultatif.
+- Touche une image envoyée pour l'ouvrir en plein écran : balaie pour changer de page, pince ou touche deux fois pour zoomer.
+- Une image trop grande est réduite, et une bande très haute (webtoon) est découpée en plusieurs images, de haut en bas. La
+  position GPS et les autres métadonnées sont retirées.
+- **Les images repartent à chaque message** : compte environ 2 000 tokens par page, à chaque tour. Pour un long résumé, un
+  nouveau chat par chapitre coûte moins cher.
+- Si l'envoi est trop lourd pour le service, l'app allège les copies envoyées, puis laisse de côté les plus anciennes images
+  de la conversation, et te le dit au-dessus du champ.
+- Le message « Environ … tokens pour un contexte de … » est une estimation : tu peux quand même envoyer. Sur Featherless, un
+  contexte de 32k ne suffit pas pour 30 pages.
+- **Modèle sans images** : les images que tu prépares restent là, mais l'envoi attend que tu changes de modèle ou que tu les
+  retires. Celles déjà dans le chat ne lui sont pas transmises.
+
 ## Le raisonnement
 
 Les modèles à raisonnement affichent leur réflexion dans un bloc **☰ Réflexion** au-dessus de la réponse :
@@ -113,8 +133,8 @@ modèles et le modèle par défaut des nouveaux chats.
 
 ## Sauvegarde
 
-**Réglages → Sauvegarde** : exporte un fichier JSON (chats, branches, prompts) ou importe-en un
-(**Fusionner** ou **Remplacer tout**). La clé API n'est pas incluse. Tout est stocké uniquement sur ton téléphone :
+**Réglages → Sauvegarde** : exporte un fichier `.zip` (chats, branches, images, prompts) ou importe-en un
+(**Fusionner** ou **Remplacer tout**). Les anciennes sauvegardes `.json` s'importent toujours. La clé API n'est pas incluse. Tout est stocké uniquement sur ton téléphone :
 exporte de temps en temps.
 
 ## Dépannage
@@ -124,5 +144,6 @@ exporte de temps en temps.
 | « Clé API invalide » | Réglages → touche la clé pour la remplacer. |
 | Modèle « introuvable / non déployé » | Recharge la liste (sélecteur de modèle ↻) ou choisis un autre modèle : certains modèles listés ne sont pas servis. |
 | Réponse vide ou coupée | Augmente **Tokens max** ; les modèles à raisonnement en consomment beaucoup. |
+| « Envoi trop volumineux » | Envoie les images en plusieurs fois, ou continue dans un nouveau chat. |
 | Erreur 429 | Trop de requêtes rapprochées : patiente quelques secondes (l'app réessaie seule au début d'une requête). |
 | Crédit estimé faux | Ressaisis ton solde actuel (Réglages → Compte Fireworks). |

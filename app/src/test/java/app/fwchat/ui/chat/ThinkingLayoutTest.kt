@@ -72,8 +72,8 @@ class ThinkingLayoutTest {
                     thinkingOverrides = mode?.let { mapOf("a" to it) } ?: emptyMap(),
                 )
                 val cb = MessageCallbacks(
-                    onCopy = {}, onStartEdit = {}, onCancelEdit = {}, onSaveEdit = { _, _ -> },
-                    onSendEdit = { _, _ -> }, onRegenerate = {}, onRetry = {}, onFork = {}, onDelete = {},
+                    onCopy = {}, onStartEdit = {}, onCancelEdit = {}, onSaveEdit = { _, _, _ -> },
+                    onSendEdit = { _, _, _ -> }, onRegenerate = {}, onRetry = {}, onFork = {}, onDelete = {},
                     onSibling = { _, _ -> },
                     onThinkingToggle = { _, m -> mode = ThinkingStates.onHamburger(m) },
                     onThinkingShowAll = { _, m -> mode = ThinkingStates.onShowAll(m) },

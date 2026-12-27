@@ -7,6 +7,8 @@ import app.fwchat.data.DataJson
 import app.fwchat.data.db.MessageEntity
 import app.fwchat.data.db.SystemPromptEntity
 import app.fwchat.data.db.decodeParams
+import app.fwchat.data.db.joinImages
+import app.fwchat.data.db.splitImages
 import app.fwchat.data.encodeParams
 import app.fwchat.data.db.toDomain
 import app.fwchat.data.db.toEntity
@@ -14,12 +16,15 @@ import app.fwchat.domain.Chat
 import app.fwchat.domain.ChatRepository
 import app.fwchat.domain.ChatSummary
 import app.fwchat.domain.GenParams
+import app.fwchat.domain.ImageStore
 import app.fwchat.domain.Message
 import app.fwchat.domain.MessageStatus
 import app.fwchat.domain.PromptFamily
 import app.fwchat.domain.Role
 import app.fwchat.domain.SystemPrompt
 import app.fwchat.domain.ThreadItem
+import java.io.InputStream
+import java.io.OutputStream
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineDispatcher
@@ -29,6 +34,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.NonCancellable
 import kotlinx.serialization.SerializationException
 
 /**
@@ -42,6 +49,8 @@ class ChatRepositoryImpl(
     private val clock: () -> Long = System::currentTimeMillis,
     private val idGenerator: () -> String = { UUID.randomUUID().toString() },
     private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    /** null = sans images (tests). */
+    private val imageStore: ImageStore? = null,
 ) : ChatRepository {
     private val chats = db.chatDao()
     private val messages = db.messageDao()
@@ -101,7 +110,12 @@ class ChatRepositoryImpl(
         chats.setTitle(chatId, t, ThreadLogic.normalize(t))
     }
 
-    override suspend fun deleteChat(chatId: String) = chats.delete(chatId)
+    override suspend fun deleteChat(chatId: String) {
+        val columns = db.withTransaction {
+            messages.imagesOfChat(chatId).also { chats.delete(chatId) }
+        }
+        releaseImages(columns.flatMap(::splitImages))
+    }
 
     override suspend fun updateChatSettings(chatId: String, modelId: String?, params: GenParams?) {
         db.withTransaction {
@@ -132,14 +146,14 @@ class ChatRepositoryImpl(
 
     // ---------------------------------------------------------------- messages
 
-    override suspend fun addUserMessage(chatId: String, parentId: String?, content: String): Message =
+    override suspend fun addUserMessage(chatId: String, parentId: String?, content: String, images: List<String>): Message =
         db.withTransaction {
             val chat = chats.get(chatId) ?: throw IllegalArgumentException("Chat introuvable: $chatId")
             requireParentInChat(chatId, parentId)
-            val msg = newMessage(chatId, parentId, Role.USER, content, modelId = null, status = MessageStatus.COMPLETE)
+            val msg = newMessage(chatId, parentId, Role.USER, content, null, MessageStatus.COMPLETE, images)
             insertAndSelect(msg)
             if (chat.title.isEmpty()) {
-                val title = ThreadLogic.titleFrom(content)
+                val title = ThreadLogic.titleFrom(content).ifEmpty { if (images.isEmpty()) "" else IMAGE_TITLE }
                 if (title.isNotEmpty()) chats.setTitle(chatId, title, ThreadLogic.normalize(title))
             }
             msg
@@ -176,19 +190,24 @@ class ChatRepositoryImpl(
         }
     }
 
-    override suspend fun editInPlace(messageId: String, content: String) {
-        db.withTransaction {
+    override suspend fun editInPlace(messageId: String, content: String, images: List<String>?) {
+        val before = db.withTransaction {
             val t = now()
+            val previous = messages.get(messageId)?.images.orEmpty()
+            if (images != null) messages.setImages(messageId, joinImages(images))
             if (messages.editContent(messageId, content, t) > 0) {
                 messages.get(messageId)?.let { chats.touch(it.chatId, t) }
             }
+            splitImages(previous)
         }
+        if (images != null) releaseImages(before - images.toSet())
     }
 
-    override suspend fun editUserAsBranch(messageId: String, newContent: String): Message = db.withTransaction {
+    override suspend fun editUserAsBranch(messageId: String, newContent: String, images: List<String>?): Message = db.withTransaction {
         val original = requireMessage(messageId)
         require(original.role == Role.USER) { "Seul un message utilisateur peut être édité en branche" }
-        val msg = newMessage(original.chatId, original.parentId, Role.USER, newContent, null, MessageStatus.COMPLETE)
+        val kept = images ?: splitImages(original.images)
+        val msg = newMessage(original.chatId, original.parentId, Role.USER, newContent, null, MessageStatus.COMPLETE, kept)
         insertAndSelect(msg)
         msg
     }
@@ -209,8 +228,8 @@ class ChatRepositoryImpl(
     }
 
     override suspend fun deleteSubtree(messageId: String) {
-        db.withTransaction {
-            val target = messages.get(messageId) ?: return@withTransaction
+        val names = db.withTransaction {
+            val target = messages.get(messageId) ?: return@withTransaction emptyList()
             val all = messages.getForChat(target.chatId).map { it.toDomain() }
             val ids = ThreadLogic.subtreeIds(all, messageId)
             val siblings = ThreadLogic.childrenByParent(all)[target.parentId].orEmpty()
@@ -229,7 +248,9 @@ class ChatRepositoryImpl(
                 }
             }
             chats.touch(target.chatId, now())
+            all.filter { it.id in ids }.flatMap { it.images }
         }
+        releaseImages(names)
     }
 
     override suspend fun recoverInterrupted() {
@@ -238,7 +259,8 @@ class ChatRepositoryImpl(
 
     // ---------------------------------------------------------------- sauvegarde
 
-    override suspend fun exportAll(): String = db.withTransaction {
+    /** Partie JSON de la sauvegarde. */
+    internal suspend fun exportAll(): String = db.withTransaction {
         val byChat = messages.getAll().groupBy { it.chatId }
         val file = BackupFile(
             format = BackupFile.FORMAT,
@@ -270,8 +292,9 @@ class ChatRepositoryImpl(
      * existe déjà sont conservés tels quels (ceux du fichier sont ignorés). Lève [IllegalArgumentException] si le fichier
      * est invalide ou d'une version plus récente; dans ce cas rien n'est modifié.
      */
-    override suspend fun importAll(json: String, replace: Boolean) {
+    internal suspend fun importAll(json: String, replace: Boolean) {
         val file = parseBackup(json)
+        val before = if (replace) usedImages() else emptySet()
         db.withTransaction {
             if (replace) {
                 chats.deleteAll()
@@ -307,6 +330,36 @@ class ChatRepositoryImpl(
                 }
             }
         }
+        releaseImages(before)
+    }
+
+    override suspend fun exportBackup(out: OutputStream) {
+        val json = exportAll()
+        val names = usedImages()
+        withContext(Dispatchers.IO) { BackupArchive.write(out, json, names, imageStore) }
+    }
+
+    override suspend fun importBackup(input: InputStream, replace: Boolean) {
+        val content = withContext(Dispatchers.IO) { BackupArchive.read(input, imageStore) }
+        try {
+            importAll(content.json, replace)
+        } finally {
+            // Images qu'aucun message importé n'utilise: import refusé, ou chat déjà présent lors d'une fusion.
+            withContext(NonCancellable) { releaseImages(content.added) }
+        }
+    }
+
+    // ---------------------------------------------------------------- images
+
+    private suspend fun usedImages(): Set<String> = messages.allImages().flatMapTo(HashSet(), ::splitImages)
+
+    /** Supprime les fichiers [names] que plus aucun message n'utilise (un fork ou une branche peut les partager). */
+    private suspend fun releaseImages(names: Collection<String>) {
+        if (names.isNotEmpty()) imageStore?.delete(names.toSet() - usedImages())
+    }
+
+    override suspend fun cleanImages() {
+        imageStore?.deleteOrphans(usedImages())
     }
 
     // ---------------------------------------------------------------- helpers
@@ -340,6 +393,7 @@ class ChatRepositoryImpl(
         content: String,
         modelId: String?,
         status: MessageStatus,
+        images: List<String> = emptyList(),
     ): Message {
         val t = now()
         return Message(
@@ -360,6 +414,7 @@ class ChatRepositoryImpl(
             promptTokens = null,
             completionTokens = null,
             reasoningTokens = null,
+            images = images,
         )
     }
 
@@ -373,6 +428,8 @@ class ChatRepositoryImpl(
         if (parentId == null) chats.setSelectedRoot(chatId, messageId) else messages.setSelectedChild(parentId, messageId)
     }
 }
+
+private const val IMAGE_TITLE = "Image"
 
 private fun MessageEntity.toBackup() = BackupMessage(
     id = id,
@@ -391,6 +448,7 @@ private fun MessageEntity.toBackup() = BackupMessage(
     promptTokens = promptTokens,
     completionTokens = completionTokens,
     reasoningTokens = reasoningTokens,
+    images = splitImages(images),
 )
 
 private fun BackupMessage.toEntityOrNull(chatId: String): MessageEntity? {
@@ -414,6 +472,7 @@ private fun BackupMessage.toEntityOrNull(chatId: String): MessageEntity? {
         promptTokens = promptTokens,
         completionTokens = completionTokens,
         reasoningTokens = reasoningTokens,
+        images = joinImages(images),
     )
 }
 

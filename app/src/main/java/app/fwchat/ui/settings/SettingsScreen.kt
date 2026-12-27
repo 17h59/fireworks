@@ -140,14 +140,13 @@ fun SettingsScreen(
     DisposableEffect(viewModel) { onDispose { viewModel.flushParams() } }
 
     val exportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json"),
+        ActivityResultContracts.CreateDocument("application/zip"),
     ) { uri ->
         if (uri != null) {
-            viewModel.export { json ->
+            viewModel.export {
                 withContext(Dispatchers.IO) {
-                    val out = context.contentResolver.openOutputStream(uri, "wt")
+                    context.contentResolver.openOutputStream(uri, "wt")
                         ?: error("Impossible d'ouvrir le fichier de destination")
-                    out.bufferedWriter(Charsets.UTF_8).use { it.write(json) }
                 }
             }
         }
@@ -158,11 +157,9 @@ fun SettingsScreen(
 
     fun runImport(uri: Uri, replace: Boolean) {
         viewModel.import(
-            read = {
+            open = {
                 withContext(Dispatchers.IO) {
-                    val input = context.contentResolver.openInputStream(uri)
-                        ?: error("Impossible d'ouvrir le fichier choisi")
-                    input.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    context.contentResolver.openInputStream(uri) ?: error("Impossible d'ouvrir le fichier choisi")
                 }
             },
             replace = replace,

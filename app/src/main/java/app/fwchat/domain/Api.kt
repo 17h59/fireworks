@@ -4,7 +4,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 
-data class ApiMessage(val role: String, val content: String)
+data class ApiMessage(val role: String, val content: String, val images: List<ApiImage> = emptyList())
 
 data class ChatRequest(
     val model: String,
@@ -49,6 +49,10 @@ sealed class FireworksException(message: String, cause: Throwable? = null) : Exc
     class NoCapacity(msg: String, val retryAfterSeconds: Int? = null) : FireworksException(msg)
     /** 404 / NOT_FOUND sur le modèle: déclenche un rechargement de la liste. */
     class ModelNotFound(msg: String) : FireworksException(msg)
+    /** Le modèle n'accepte pas les images. */
+    class ImageNotSupported(msg: String) : FireworksException(msg)
+    /** Requête trop volumineuse (413, ou refusée avant l'envoi). */
+    class RequestTooLarge(msg: String) : FireworksException(msg)
     class ContextLengthExceeded(msg: String) : FireworksException(msg)
     class Http(val code: Int, val body: String) : FireworksException("HTTP $code: $body")
     class Network(cause: Throwable) : FireworksException(cause.message ?: "Erreur réseau", cause)
@@ -93,11 +97,13 @@ interface ChatEngine {
     /** Ids des chats en cours de génération. */
     val generatingChats: StateFlow<Set<String>>
     val events: SharedFlow<EngineEvent>
+    /** Chat -> nombre d'images anciennes non renvoyées lors de la dernière requête (trop lourde). Absent = aucune. */
+    val droppedImages: StateFlow<Map<String, Int>>
 
     /** Ajoute le message utilisateur à la fin du chemin actif puis génère. */
-    fun send(chatId: String, text: String)
-    /** Édition + renvoi: crée la branche (editUserAsBranch) puis génère. */
-    fun editAndResend(userMessageId: String, newText: String)
+    fun send(chatId: String, text: String, images: List<String> = emptyList())
+    /** Édition + renvoi: crée la branche (editUserAsBranch) puis génère. [images] null = celles du message d'origine. */
+    fun editAndResend(userMessageId: String, newText: String, images: List<String>? = null)
     /** Nouvelle réponse alternative à ce message assistant (branche). */
     fun regenerate(assistantMessageId: String)
     /** Interrompt: le texte déjà reçu est conservé (status INTERRUPTED). */

@@ -21,7 +21,9 @@ paramètres de génération, raisonnement visible, coûts.
   Même chose en régénérant une réponse. « Enregistrer » modifie sur place, sans régénérer ni brancher.
 - **Fork** depuis n'importe quel message (« Nouveau chat à partir d'ici ») et duplication d'un chat.
 - Actions sous chaque message : copier, modifier, régénérer, nouveau chat à partir d'ici, supprimer.
-- Sauvegarde et restauration JSON de tout (chats + prompts).
+- **Images** : jusqu'à 50 par message pour les modèles compatibles (« vision »), dans l'ordre choisi. De quoi faire lire
+  un chapitre de BD à l'IA. Visionneuse plein écran avec zoom.
+- Sauvegarde et restauration de tout (chats, images, prompts) dans un fichier `.zip`.
 
 **Trois fournisseurs, un geste pour changer**
 - Une clé **Fireworks** (facturation à l'usage), **Featherless** (abonnement forfaitaire) et/ou **NanoGPT** (abonnement ou

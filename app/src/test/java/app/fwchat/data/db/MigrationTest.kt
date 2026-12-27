@@ -1,0 +1,87 @@
+package app.fwchat.data.db
+
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import app.fwchat.data.repo.ChatRepositoryImpl
+import app.fwchat.domain.Role
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+
+/** Une vraie base de la version 1 (creee depuis son schema exporte) s'ouvre avec la version actuelle, sans rien perdre. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class MigrationTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+
+    private fun createV1(name: String): SQLiteDatabase {
+        val file = context.getDatabasePath(name).also { it.parentFile!!.mkdirs() }
+        val schema = Json.parseToJsonElement(File("schemas/app.fwchat.data.db.AppDatabase/1.json").readText())
+            .jsonObject.getValue("database").jsonObject
+        val db = SQLiteDatabase.openOrCreateDatabase(file, null)
+        for (e in schema.getValue("entities").jsonArray.map { it.jsonObject }) {
+            val table = e.getValue("tableName").jsonPrimitive.content
+            db.execSQL(e.getValue("createSql").jsonPrimitive.content.replace("\${TABLE_NAME}", table))
+            e["indices"]?.jsonArray?.forEach {
+                db.execSQL(it.jsonObject.getValue("createSql").jsonPrimitive.content.replace("\${TABLE_NAME}", table))
+            }
+        }
+        schema.getValue("setupQueries").jsonArray.forEach { db.execSQL(it.jsonPrimitive.content) }
+        db.version = 1
+        return db
+    }
+
+    /** Ligne avec une valeur pour chaque colonne obligatoire, completee par [values]. */
+    private fun SQLiteDatabase.insert(table: String, values: Map<String, Any?>) {
+        val columns = LinkedHashMap<String, Any?>()
+        rawQuery("PRAGMA table_info($table)", null).use {
+            while (it.moveToNext()) {
+                val name = it.getString(1)
+                val required = it.getInt(3) == 1
+                if (name in values) columns[name] = values[name]
+                else if (required) columns[name] = if (it.getString(2) == "TEXT") "" else 0
+            }
+        }
+        execSQL(
+            "INSERT INTO $table (${columns.keys.joinToString { "`$it`" }}) VALUES (${columns.keys.joinToString { "?" }})",
+            columns.values.toTypedArray(),
+        )
+    }
+
+    @Test
+    fun chatsAndMessagesOfVersion1Survive() = runBlocking {
+        val v1 = createV1("migration.db")
+        v1.insert("chats", mapOf("id" to "c", "title" to "Mon chat", "modelId" to "m", "selectedRootId" to "u"))
+        v1.insert("messages", mapOf("id" to "u", "chatId" to "c", "role" to "USER", "content" to "Été, « ça » ?", "status" to "COMPLETE", "selectedChildId" to "a"))
+        v1.insert("messages", mapOf("id" to "a", "chatId" to "c", "parentId" to "u", "role" to "ASSISTANT", "content" to "Réponse", "reasoning" to "hum", "status" to "COMPLETE", "promptTokens" to 7))
+        v1.close()
+
+        val db = Room.databaseBuilder(context, AppDatabase::class.java, "migration.db").addMigrations(MIGRATION_1_2).build()
+        try {
+            val repo = ChatRepositoryImpl(db)
+            assertEquals("Mon chat", repo.getChat("c")!!.title)
+            val path = repo.getActivePath("c")
+            assertEquals(listOf("Été, « ça » ?", "Réponse"), path.map { it.content })
+            assertEquals("hum", path[1].reasoning)
+            assertEquals(7, path[1].promptTokens)
+            assertTrue(path.all { it.images.isEmpty() })
+            val image = "00000000-0000-0000-0000-000000000001.jpg"
+            val added = repo.addUserMessage("c", "a", "", listOf(image))
+            assertEquals(Role.USER, added.role)
+            assertEquals(listOf(image), repo.getMessage(added.id)!!.images)
+        } finally {
+            db.close()
+        }
+    }
+}

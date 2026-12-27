@@ -1,12 +1,14 @@
 package app.fwchat.ui.chat
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedVisibility
@@ -77,6 +79,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberUpdatedState
@@ -103,7 +106,9 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.fwchat.AppContainer
 import app.fwchat.ui.common.GenParamsSheet
+import app.fwchat.domain.MAX_IMAGES_PER_MESSAGE
 import app.fwchat.domain.costDescription
+import app.fwchat.domain.effectiveContextLength
 import app.fwchat.domain.Provider
 import app.fwchat.domain.shortModelName
 import app.fwchat.ui.common.CostBadge
@@ -141,6 +146,8 @@ fun ChatScreen(
                     engine = container.engine,
                     chatId = chatId,
                     appScope = container.appScope,
+                    imageStore = container.images,
+                    planner = container.imagePlanner,
                 )
             }
         }
@@ -162,6 +169,26 @@ fun ChatScreen(
     fun setDraft(text: String) {
         draftText = text
         vm.draftBackup = text
+    }
+    // Images du brouillon: seuls les noms de fichiers sont sauvegardés (mort du processus).
+    var savedImages by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    LaunchedEffect(vm) {
+        val images = vm.images ?: return@LaunchedEffect
+        images.restore(savedImages)
+        images.state.collect { savedImages = it.names }
+    }
+    val bitmaps = remember(container) { ImageBitmaps(container.images) }
+    var viewerImages by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var viewerStart by rememberSaveable { mutableStateOf(0) }
+    fun openImage(names: List<String>, index: Int) {
+        viewerStart = index
+        viewerImages = names
+    }
+    val photoPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(MAX_IMAGES_PER_MESSAGE),
+    ) { uris -> vm.images?.add(uris.map { it.toString() }, sortByName = false) }
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        vm.images?.add(uris.map { it.toString() }, sortByName = true)
     }
     var showModels by rememberSaveable { mutableStateOf(false) }
     var showPrompts by rememberSaveable { mutableStateOf(false) }
@@ -243,9 +270,9 @@ fun ChatScreen(
             },
             onCancelEdit = vm::cancelEdit,
             onSaveEdit = vm::saveEdit,
-            onSendEdit = { id, text ->
+            onSendEdit = { id, text, images ->
                 following.value = true
-                vm.sendEdit(id, text)
+                vm.sendEdit(id, text, images)
             },
             onRegenerate = { id ->
                 following.value = true
@@ -264,6 +291,7 @@ fun ChatScreen(
             onOpenSettings = { currentOnOpenSettings() },
             onOpenModels = { showModels = true },
             onOpenParams = { showParams = true },
+            onOpenImage = ::openImage,
         )
     }
 
@@ -279,6 +307,26 @@ fun ChatScreen(
         positioned = true
     }
     val editing = ui.editingMessageId != null
+    val imageActions = remember(photoPicker, filePicker) {
+        ImageActions(
+            onPhotos = {
+                try {
+                    photoPicker.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly, isOrderedSelection = true),
+                    )
+                } catch (e: ActivityNotFoundException) {
+                    toast("Aucune galerie disponible sur ce téléphone.")
+                }
+            },
+            onFiles = {
+                try {
+                    filePicker.launch(arrayOf("image/*"))
+                } catch (e: ActivityNotFoundException) {
+                    toast("Aucun sélecteur de fichiers disponible sur ce téléphone.")
+                }
+            },
+        )
+    }
     // Retour pendant une édition: annule l'édition (au lieu de quitter le chat).
     BackHandler(enabled = editing) { vm.cancelEdit() }
 
@@ -347,75 +395,91 @@ fun ChatScreen(
             )
         },
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
-            // Paysage: encoche et barres système sur les côtés (le composer gère les siens).
-            val sideInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
-            ChatPills(
-                ui = ui,
-                onModel = { showModels = true },
-                onPrompt = { if (ui.promptLocked) showPromptText = true else showPrompts = true },
-                modifier = Modifier.windowInsetsPadding(sideInsets),
-            )
-            Box(Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(sideInsets)) {
-                if (ui.loadError) {
-                    Text(
-                        "Impossible d'afficher ce chat.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.align(Alignment.Center).padding(32.dp),
-                    )
-                } else if (ui.notFound) {
-                    Text(
-                        "Cette conversation n'existe plus.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.align(Alignment.Center).padding(32.dp),
-                    )
-                } else {
-                    MessageList(
-                        ui = ui,
-                        streaming = streaming,
-                        callbacks = callbacks,
-                        listState = listState,
-                        following = following,
-                        modifier = Modifier.fillMaxSize().alpha(if (positioned) 1f else 0f),
-                        contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
-                    )
-                    if (ui.thread.isEmpty() && ui.loaded) {
-                        EmptyState(ui, Modifier.align(Alignment.Center))
-                    }
-                }
-                ScrollDownButton(
-                    visible = showDownButton,
-                    onClick = {
-                        following.value = true
-                        scope.launch { listState.scrollToBottom() }
-                    },
-                    modifier = Modifier.align(Alignment.BottomEnd),
+        CompositionLocalProvider(LocalImageBitmaps provides bitmaps) {
+            Column(Modifier.padding(padding).fillMaxSize()) {
+                // Paysage: encoche et barres système sur les côtés (le composer gère les siens).
+                val sideInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+                ChatPills(
+                    ui = ui,
+                    onModel = { showModels = true },
+                    onPrompt = { if (ui.promptLocked) showPromptText = true else showPrompts = true },
+                    modifier = Modifier.windowInsetsPadding(sideInsets),
                 )
-                // Le bouton ↓ occupe le coin bas-droit: le snackbar passe au-dessus tant qu'il est visible.
-                val snackbarLift by animateDpAsState(if (showDownButton) 64.dp else 0.dp, label = "snackbar-lift")
-                SnackbarHost(snackbar, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = snackbarLift))
+                Box(Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(sideInsets)) {
+                    if (ui.loadError) {
+                        Text(
+                            "Impossible d'afficher ce chat.",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.align(Alignment.Center).padding(32.dp),
+                        )
+                    } else if (ui.notFound) {
+                        Text(
+                            "Cette conversation n'existe plus.",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.align(Alignment.Center).padding(32.dp),
+                        )
+                    } else {
+                        MessageList(
+                            ui = ui,
+                            streaming = streaming,
+                            callbacks = callbacks,
+                            listState = listState,
+                            following = following,
+                            modifier = Modifier.fillMaxSize().alpha(if (positioned) 1f else 0f),
+                            contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
+                        )
+                        if (ui.thread.isEmpty() && ui.loaded) {
+                            EmptyState(ui, Modifier.align(Alignment.Center))
+                        }
+                    }
+                    ScrollDownButton(
+                        visible = showDownButton,
+                        onClick = {
+                            following.value = true
+                            scope.launch { listState.scrollToBottom() }
+                        },
+                        modifier = Modifier.align(Alignment.BottomEnd),
+                    )
+                    // Le bouton ↓ occupe le coin bas-droit: le snackbar passe au-dessus tant qu'il est visible.
+                    val snackbarLift by animateDpAsState(if (showDownButton) 64.dp else 0.dp, label = "snackbar-lift")
+                    SnackbarHost(snackbar, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = snackbarLift))
+                }
+                if (editing) {
+                    // Édition en cours: pas de champ de saisie; on garde juste la marge du clavier / de la barre de navigation.
+                    Spacer(Modifier.fillMaxWidth().imePadding().navigationBarsPadding())
+                } else Composer(
+                    text = draftText,
+                    onTextChange = ::setDraft,
+                    generating = ui.generating,
+                    sendEnabled = (draftText.isNotBlank() || ui.draftImages.names.isNotEmpty()) && ui.imagesSendable &&
+                        !ui.generating && (if (ui.isDraft) ui.loaded else ui.canSend),
+                    onSend = {
+                        askNotificationPermissionOnce()
+                        val accepted = vm.send(draftText)
+                        // Brouillon: le champ n'est vidé qu'à la création effective du chat (OpenChat), pas avant.
+                        if (clearsDraftImmediately(ui.isDraft, accepted)) setDraft("")
+                        if (accepted) following.value = true
+                    },
+                    onStop = vm::stop,
+                    images = ui.draftImages,
+                    imageActions = if (ui.vision == true) imageActions else null,
+                    notes = imageNotes(ui, draftText.length),
+                    onRemoveImage = { vm.images?.remove(it) },
+                    onRemoveAllImages = { vm.images?.clear() },
+                    onCancelImport = { vm.images?.cancelImport() },
+                    onOpenImage = { openImage(ui.draftImages.names, it) },
+                )
             }
-            if (editing) {
-                // Édition en cours: pas de champ de saisie; on garde juste la marge du clavier / de la barre de navigation.
-                Spacer(Modifier.fillMaxWidth().imePadding().navigationBarsPadding())
-            } else Composer(
-                text = draftText,
-                onTextChange = ::setDraft,
-                generating = ui.generating,
-                sendEnabled = draftText.isNotBlank() && !ui.generating && (if (ui.isDraft) ui.loaded else ui.canSend),
-                onSend = {
-                    askNotificationPermissionOnce()
-                    val accepted = vm.send(draftText)
-                    // Brouillon: le champ n'est vidé qu'à la création effective du chat (OpenChat), pas avant.
-                    if (clearsDraftImmediately(ui.isDraft, accepted)) setDraft("")
-                    if (accepted) following.value = true
-                },
-                onStop = vm::stop,
-            )
+        }
+    }
+
+    if (viewerImages.isNotEmpty()) {
+        CompositionLocalProvider(LocalImageBitmaps provides bitmaps) {
+            ImageViewer(viewerImages, viewerStart, onDismiss = { viewerImages = emptyList() })
         }
     }
 
@@ -510,6 +574,27 @@ fun ChatScreen(
 }
 
 // ------------------------------------------------------------------------------------------------
+
+/** Remarques sur les images, au-dessus du champ de saisie. */
+internal fun imageNotes(ui: ChatUiState, draftChars: Int): List<ComposerNote> = buildList {
+    val draft = ui.draftImages.names.size
+    val thread = ui.threadImages
+    if (ui.vision == false) {
+        if (draft > 0) add(ComposerNote(ImageNotices.NO_VISION_DRAFT, warning = true))
+        else if (thread > 0) add(ComposerNote(ImageNotices.NO_VISION_CHAT))
+        return@buildList
+    }
+    if (ui.droppedImages > 0) add(ComposerNote(ImageNotices.dropped(ui.droppedImages)))
+    if (draft > 0 && ui.draftImages.tooHeavy) {
+        add(ComposerNote(ImageNotices.TOO_HEAVY, warning = true))
+    } else if (draft > 0) {
+        val chars = draftChars + ui.promptText.orEmpty().length + ui.thread.sumOf { it.message.content.length }
+        val plan = ui.plan.takeIf { ui.modelInfo?.provider == Provider.FEATHERLESS }
+        ImageNotices.context(
+            draft + thread - ui.droppedImages, chars, ui.modelInfo?.effectiveContextLength(plan) ?: 0,
+        )?.let { add(ComposerNote(it)) }
+    }
+}
 
 private const val PREF_NOTIFICATION_ASKED = "notification_permission_asked"
 

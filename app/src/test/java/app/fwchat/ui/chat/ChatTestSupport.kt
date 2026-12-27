@@ -122,8 +122,8 @@ class MemChatRepo(val log: MutableList<String> = mutableListOf()) : ChatReposito
         return "fork-of-$chatId"
     }
 
-    override suspend fun addUserMessage(chatId: String, parentId: String?, content: String): Message =
-        addMessage(chatId, parentId, Role.USER, content)
+    override suspend fun addUserMessage(chatId: String, parentId: String?, content: String, images: List<String>): Message =
+        addMessage(chatId, parentId, Role.USER, content).copy(images = images).also { m -> modify(m.id) { m } }
 
     override suspend fun addAssistantPlaceholder(chatId: String, parentId: String, modelId: String): Message =
         addMessage(chatId, parentId, Role.ASSISTANT, "", MessageStatus.STREAMING)
@@ -134,14 +134,14 @@ class MemChatRepo(val log: MutableList<String> = mutableListOf()) : ChatReposito
         promptTokens: Int?, completionTokens: Int?, reasoningTokens: Int?,
     ) = Unit
 
-    override suspend fun editInPlace(messageId: String, content: String) {
+    override suspend fun editInPlace(messageId: String, content: String, images: List<String>?) {
         log += "editInPlace"
         inPlaceEdits += messageId to content
-        replace(messageId) { it.copy(content = content, edited = true) }
+        replace(messageId) { it.copy(content = content, edited = true, images = images ?: it.images) }
         changed()
     }
 
-    override suspend fun editUserAsBranch(messageId: String, newContent: String): Message {
+    override suspend fun editUserAsBranch(messageId: String, newContent: String, images: List<String>?): Message {
         branchEdits += messageId to newContent
         val old = getMessage(messageId)!!
         return addMessage(old.chatId, old.parentId, Role.USER, newContent)
@@ -166,14 +166,18 @@ class MemChatRepo(val log: MutableList<String> = mutableListOf()) : ChatReposito
     }
 
     override suspend fun recoverInterrupted() = Unit
-    override suspend fun exportAll(): String = ""
-    override suspend fun importAll(json: String, replace: Boolean) = Unit
+    override suspend fun cleanImages() = Unit
+    override suspend fun exportBackup(out: java.io.OutputStream) = Unit
+    override suspend fun importBackup(input: java.io.InputStream, replace: Boolean) = Unit
 }
 
 class RecordingEngine(private val log: MutableList<String> = mutableListOf()) : ChatEngine {
     override val streaming: MutableStateFlow<Map<String, StreamingText>> = MutableStateFlow(emptyMap())
     val generating = MutableStateFlow<Set<String>>(emptySet())
     override val generatingChats: StateFlow<Set<String>> = generating
+    val sentImages = mutableListOf<List<String>>()
+    val resentImages = mutableListOf<List<String>?>()
+    override val droppedImages = MutableStateFlow<Map<String, Int>>(emptyMap())
     override val events: MutableSharedFlow<EngineEvent> = MutableSharedFlow(extraBufferCapacity = 8)
 
     val sent = mutableListOf<Pair<String, String>>()
@@ -181,8 +185,8 @@ class RecordingEngine(private val log: MutableList<String> = mutableListOf()) : 
     val regenerated = mutableListOf<String>()
     val stopped = mutableListOf<String>()
 
-    override fun send(chatId: String, text: String) { log += "send"; sent += chatId to text }
-    override fun editAndResend(userMessageId: String, newText: String) { editResends += userMessageId to newText }
+    override fun send(chatId: String, text: String, images: List<String>) { log += "send"; sent += chatId to text; sentImages += images }
+    override fun editAndResend(userMessageId: String, newText: String, images: List<String>?) { editResends += userMessageId to newText; resentImages += images }
     override fun regenerate(assistantMessageId: String) { regenerated += assistantMessageId }
     override fun stop(chatId: String) { stopped += chatId }
 }

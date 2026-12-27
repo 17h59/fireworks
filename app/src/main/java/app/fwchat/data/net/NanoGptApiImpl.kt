@@ -222,7 +222,7 @@ internal class NanoGptApiImpl(
                     request.messages.forEach { m ->
                         addJsonObject {
                             put("role", m.role)
-                            put("content", m.content)
+                            putContent(m)
                         }
                     }
                 }
@@ -259,6 +259,7 @@ internal fun mapNanoGptError(httpCode: Int, body: String, retryAfter: String? = 
     val status = if (httpCode in 400..599) httpCode else err?.int("status") ?: root?.int("status") ?: httpCode
     val wait = retryAfter?.trim()?.toIntOrNull() ?: err?.int("retry_after")
     val text = message.ifBlank { "HTTP $status" }
+    mapPayloadError(status, message, code)?.let { return it }
     return when {
         code == "authentication_rate_limited" -> FireworksException.KeyThrottled(text, wait)
         status == 401 || code == "invalid_api_key" -> FireworksException.Unauthorized(text)

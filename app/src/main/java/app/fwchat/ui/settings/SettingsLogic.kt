@@ -68,5 +68,5 @@ fun planSummary(plan: PlanInfo): String = listOfNotNull(
 /** Libellé de la clé d'un fournisseur: « Clé Fireworks ». */
 fun keyTitle(provider: Provider): String = "Clé ${provider.label}"
 
-/** Nom de fichier proposé à l'export: fwchat-sauvegarde-AAAA-MM-JJ.json. */
-fun backupFileName(date: LocalDate): String = "fwchat-sauvegarde-$date.json"
+/** Nom de fichier proposé à l'export: fwchat-sauvegarde-AAAA-MM-JJ.zip. */
+fun backupFileName(date: LocalDate): String = "fwchat-sauvegarde-$date.zip"

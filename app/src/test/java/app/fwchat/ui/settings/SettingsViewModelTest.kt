@@ -46,14 +46,16 @@ import org.junit.Before
 import org.junit.Test
 import java.io.IOException
 
-/** Fake de sauvegarde: seules exportAll/importAll sont utilisées par l'écran de réglages. */
+/** Fake de sauvegarde: seuls exportBackup/importBackup sont utilisées par l'écran de réglages. */
 private class FakeBackupRepo(
     var exportJson: String = "{\"format\":\"fwchat-backup\"}",
     var importFailure: Throwable? = null,
 ) : ChatRepository {
     val imports = mutableListOf<Pair<String, Boolean>>()
-    override suspend fun exportAll(): String = exportJson
-    override suspend fun importAll(json: String, replace: Boolean) {
+    override suspend fun cleanImages() = Unit
+    override suspend fun exportBackup(out: java.io.OutputStream) = out.write(exportJson.toByteArray())
+    override suspend fun importBackup(input: java.io.InputStream, replace: Boolean) {
+        val json = input.readBytes().decodeToString()
         importFailure?.let { throw it }
         imports += json to replace
     }
@@ -69,15 +71,15 @@ private class FakeBackupRepo(
     override suspend fun deleteChat(chatId: String) = TODO()
     override suspend fun updateChatSettings(chatId: String, modelId: String?, params: GenParams?) = TODO()
     override suspend fun fork(chatId: String, uptoMessageId: String): String = TODO()
-    override suspend fun addUserMessage(chatId: String, parentId: String?, content: String): Message = TODO()
+    override suspend fun addUserMessage(chatId: String, parentId: String?, content: String, images: List<String>): Message = TODO()
     override suspend fun addAssistantPlaceholder(chatId: String, parentId: String, modelId: String): Message = TODO()
     override suspend fun updateStreaming(messageId: String, content: String, reasoning: String?) = TODO()
     override suspend fun finishMessage(
         messageId: String, status: MessageStatus, finishReason: String?, error: String?,
         promptTokens: Int?, completionTokens: Int?, reasoningTokens: Int?,
     ) = TODO()
-    override suspend fun editInPlace(messageId: String, content: String) = TODO()
-    override suspend fun editUserAsBranch(messageId: String, newContent: String): Message = TODO()
+    override suspend fun editInPlace(messageId: String, content: String, images: List<String>?) = TODO()
+    override suspend fun editUserAsBranch(messageId: String, newContent: String, images: List<String>?): Message = TODO()
     override suspend fun addAssistantSibling(messageId: String, modelId: String): Message = TODO()
     override suspend fun selectSibling(messageId: String) = TODO()
     override suspend fun deleteSubtree(messageId: String) = TODO()
@@ -566,19 +568,19 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `export ecrit le contenu de exportAll et annonce le resultat`() = runTest(dispatcher) {
+    fun `export ecrit la sauvegarde et annonce le resultat`() = runTest(dispatcher) {
         val e = env()
         advanceUntilIdle()
         e.backup.exportJson = "{\"test\":1}"
-        var written: String? = null
+        val written = java.io.ByteArrayOutputStream()
         e.vm.events.test {
-            e.vm.export { written = it }
+            e.vm.export { written }
             runCurrent()
             advanceUntilIdle()
             assertTrue(awaitItem() is SettingsEvent.Message)
             cancelAndIgnoreRemainingEvents()
         }
-        assertEquals("{\"test\":1}", written)
+        assertEquals("{\"test\":1}", written.toString())
         assertNull(e.vm.state.value.backupOp)
     }
 
@@ -600,9 +602,9 @@ class SettingsViewModelTest {
     fun `import fusionne ou remplace selon le choix`() = runTest(dispatcher) {
         val e = env()
         advanceUntilIdle()
-        e.vm.import({ "json-a" }, replace = false)
+        e.vm.import({ "json-a".byteInputStream() }, replace = false)
         advanceUntilIdle()
-        e.vm.import({ "json-b" }, replace = true)
+        e.vm.import({ "json-b".byteInputStream() }, replace = true)
         advanceUntilIdle()
         assertEquals(listOf("json-a" to false, "json-b" to true), e.backup.imports)
         assertNull(e.vm.state.value.backupOp)
@@ -614,7 +616,7 @@ class SettingsViewModelTest {
         advanceUntilIdle()
         e.backup.importFailure = IllegalArgumentException("Fichier de sauvegarde invalide")
         e.vm.events.test {
-            e.vm.import({ "n importe quoi" }, replace = true)
+            e.vm.import({ "n importe quoi".byteInputStream() }, replace = true)
             advanceUntilIdle()
             val msg = awaitItem() as SettingsEvent.Message
             assertTrue(msg.text.contains("sauvegarde FW Chat valide"))
@@ -690,6 +692,6 @@ class SettingsViewModelTest {
 
     @Test
     fun `backupFileName suit le format demande`() {
-        assertEquals("fwchat-sauvegarde-2026-10-04.json", backupFileName(java.time.LocalDate.of(2026, 10, 4)))
+        assertEquals("fwchat-sauvegarde-2026-10-04.zip", backupFileName(java.time.LocalDate.of(2026, 10, 4)))
     }
 }

@@ -7,7 +7,8 @@ App Android 100 % locale pour l'API Fireworks AI. Kotlin + Jetpack Compose, minS
 | Package | Contenu |
 |---|---|
 | `domain` | Modèles et interfaces (contrat sans dépendance Android) : `Chat`, `Message`, `GenParams`, `ChatRepository`, `ChatEngine`, `FireworksApi`, `BillingRepository`, `ModelPricing`… |
-| `data.db`, `data.repo` | Room (chats, messages en arbre, prompts), `ChatRepositoryImpl`, `ThreadLogic` (logique d'arbre pure), sauvegarde JSON |
+| `data.db`, `data.repo` | Room (chats, messages en arbre, prompts), `ChatRepositoryImpl`, `ThreadLogic` (logique d'arbre pure), sauvegarde ZIP |
+| `data.image` | `ImageFileStore` : import, réduction et nettoyage des images jointes |
 | `data.net` | `FireworksApiImpl` (OkHttp + SSE, relances 429/5xx avant le flux), `ChatEngineImpl`, `ModelRepositoryImpl`, `BillingRepositoryImpl`, mapping d'erreurs |
 | `data.prefs` | `SettingsRepositoryImpl` (DataStore) et clé API chiffrée par Android Keystore (`SecretStore`) |
 | `service` | `GenerationService` : service de premier plan tant qu'une génération est en cours |
@@ -83,6 +84,26 @@ observés par les ViewModels ; la génération vit dans un scope applicatif (`Ch
   le processus ne soit pas gelé quand l'app passe en arrière-plan ; il s'arrête seul quand plus rien ne génère.
 - `EngineEvent.Error` porte le `chatId` : l'UI n'affiche en snackbar que les erreurs du chat visible, et pas celles
   déjà visibles dans le fil.
+
+## Images
+
+- **Stockage** : `ImageFileStore` écrit des JPEG immuables `filesDir/images/<uuid>.jpg` (grand côté 1568 px, qualité 85,
+  réencodés donc sans métadonnées). Room ne garde que les noms, dans l'ordre (`messages.images`, migration 1 → 2). Une bande
+  de rapport ≥ 3 est découpée avec un léger recouvrement.
+- **Partage** : branches et forks désignent les mêmes fichiers. Après une suppression, `ChatRepositoryImpl.releaseImages`
+  n'efface que les noms qu'aucun message n'utilise plus. Les images de brouillons abandonnés sont nettoyées au démarrage,
+  avant toute génération, après 3 jours.
+- **Requête** : `content` reste une chaîne sans image, sinon un tableau de parties `text` / `image_url`. Le JSON contient un
+  jeton par image ; `ImageBody` le remplace à l'écriture par le fichier encodé en base64, par blocs. Délais allongés
+  (180 s par écriture, 300 s sans réponse).
+- **Limites** (`Provider.imageLimits`) : elles portent sur la requête entière, historique compris. NanoGPT 24 Mo (32 Mio
+  documentés sur `api.nano-gpt.com`, mais environ 4,5 Mo sur `nano-gpt.com`), Fireworks 9 Mo et 120 images (10 Mo documentés),
+  Featherless pareil par prudence. `ImageBudget` baisse la qualité, puis la taille (plancher 1200 px, qualité 50), puis retire
+  les images les plus anciennes (`ChatEngine.droppedImages`). Un message qui ne tient pas seul n'est jamais envoyé en partie.
+- Une image non transmise (modèle sans vision, trop lourde, fichier absent) est remplacée par une mention entre crochets.
+  Fiche de modèle inconnue : les images partent, le serveur tranche.
+- **Sauvegarde** (version 2) : ZIP `sauvegarde.json` + `images/<nom>`. À l'import, seuls les noms `<uuid>.jpg` sont acceptés,
+  avec un plafond de taille ; un JSON seul (version 1) reste lisible.
 
 ## Coûts (`BillingRepository`, `ModelPricing`)
 

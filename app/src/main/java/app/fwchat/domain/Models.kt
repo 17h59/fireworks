@@ -197,6 +197,8 @@ data class Message(
     val promptTokens: Int?,
     val completionTokens: Int?,
     val reasoningTokens: Int?,
+    /** Images jointes (message utilisateur), dans l'ordre: noms dans [ImageStore]. */
+    val images: List<String> = emptyList(),
 )
 
 /** Un message du chemin actif + ses frères (pour les flèches < 2/3 >). */
