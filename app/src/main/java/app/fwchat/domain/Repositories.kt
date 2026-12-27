@@ -82,7 +82,7 @@ interface SettingsRepository {
     suspend fun apiKey(provider: Provider): String?
     /**
      * Enregistre (ou efface avec null) la clé du fournisseur. Si le fournisseur actif n'a pas de clé, [provider]
-     * devient actif; effacer la clé du fournisseur actif bascule sur l'autre s'il a une clé.
+     * devient actif; effacer la clé du fournisseur actif bascule sur un autre qui a une clé.
      */
     suspend fun setApiKey(provider: Provider, key: String?)
     suspend fun setActiveProvider(provider: Provider)

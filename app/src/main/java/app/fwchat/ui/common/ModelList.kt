@@ -3,6 +3,7 @@ package app.fwchat.ui.common
 import app.fwchat.domain.ModelInfo
 import app.fwchat.domain.PlanInfo
 import app.fwchat.domain.Provider
+import app.fwchat.domain.apiModelId
 import app.fwchat.domain.effectiveContextLength
 
 /** Nombre maximal de lignes affichées dans le sélecteur (la liste Featherless en compte ~7 500). */
@@ -38,9 +39,9 @@ fun pageModels(models: List<ModelInfo>, query: String, limit: Int = MODEL_LIST_L
     return ModelPage(out, total)
 }
 
-/** Organisation (préfixe de l'id « org/nom ») d'un modèle Featherless; null pour Fireworks ou sans préfixe. */
+/** Organisation (préfixe de l'id « org/nom ») d'un modèle Featherless ou NanoGPT; null pour Fireworks ou sans préfixe. */
 fun modelOrg(m: ModelInfo): String? =
-    if (m.provider == Provider.FEATHERLESS) m.id.substringBeforeLast('/', "").ifEmpty { null } else null
+    if (m.provider == Provider.FIREWORKS) null else apiModelId(m.id).substringBeforeLast('/', "").ifEmpty { null }
 
 /** Contexte utilisable formaté (« 32k »), null si inconnu. Borné par le plan pour Featherless. */
 fun effectiveContextLabel(m: ModelInfo, plan: PlanInfo?): String? =
@@ -55,11 +56,17 @@ fun modelSubtitle(m: ModelInfo, plan: PlanInfo?): String {
 
 const val GATED_HINT = "Connecte HuggingFace sur featherless.ai"
 const val NOT_IN_PLAN_LABEL = "Hors de ton plan"
+const val NOT_IN_SUBSCRIPTION_LABEL = "Hors abonnement"
+
+fun offPlanLabel(m: ModelInfo): String =
+    if (m.provider == Provider.NANOGPT) NOT_IN_SUBSCRIPTION_LABEL else NOT_IN_PLAN_LABEL
 
 /** Avertissement à afficher quand on choisit un modèle verrouillé ou hors plan (l'API renverra l'erreur détaillée). */
 fun modelWarning(m: ModelInfo?): String? = when {
     m == null -> null
     m.gated -> "Modèle verrouillé: connecte ton compte HuggingFace sur featherless.ai avant de l'utiliser."
+    m.availableOnPlan == false && m.provider == Provider.NANOGPT ->
+        "Ce modèle est hors de ton abonnement NanoGPT: l'envoi sera probablement refusé."
     m.availableOnPlan == false -> "Ce modèle est hors de ton plan Featherless: l'envoi sera probablement refusé."
     else -> null
 }

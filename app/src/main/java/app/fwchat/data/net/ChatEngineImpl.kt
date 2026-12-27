@@ -230,6 +230,20 @@ class ChatEngineImpl(
         return ChatRequest(model = chat.modelId, messages = messages, params = params)
     }
 
+    /** NanoGPT: seul un niveau de raisonnement accepté par le modèle est envoyé (les autres donnent une erreur 400). */
+    private suspend fun adaptReasoning(request: ChatRequest, provider: Provider): ChatRequest {
+        val wanted = request.params.reasoningEffort
+        if (provider != Provider.NANOGPT || wanted == null) return request
+        val supported = try {
+            models.modelsFor(provider).first().firstOrNull { it.id == request.model }?.reasoningEfforts
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        return request.copy(reasoningEffort = ReasoningEffortMapping.resolve(wanted, supported))
+    }
+
     // ------------------------------------------------------------------ streaming
 
     private class Buffer {
@@ -278,7 +292,7 @@ class ChatEngineImpl(
             } catch (e: Exception) {
                 AppDefaults.GEN_PARAMS
             }
-            val request = buildRequest(chat, history, globalParams)
+            val request = adaptReasoning(buildRequest(chat, history, globalParams), provider)
             coroutineScope {
                 val ticker = launch {
                     var sinceCheckpoint = 0L

@@ -53,6 +53,7 @@ import app.fwchat.domain.FireworksException
 import app.fwchat.domain.ModelInfo
 import app.fwchat.domain.PlanInfo
 import app.fwchat.domain.Provider
+import app.fwchat.domain.shortModelName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -62,7 +63,7 @@ import kotlinx.coroutines.withContext
 private const val SEARCH_DEBOUNCE_MS = 150L
 
 /**
- * Feuille du bas pour choisir un modèle. En haut, le segment « Fireworks | Featherless » change de mode d'un geste
+ * Feuille du bas pour choisir un modèle. En haut, le segment des fournisseurs change de mode d'un geste
  * ([onSwitchProvider]); un fournisseur sans clé propose « Ajouter une clé » ([onAddKey]). La recherche filtre hors du
  * thread principal (debounce 150 ms) et la liste n'affiche jamais plus de [MODEL_LIST_LIMIT] lignes: Featherless en
  * compte ~7 500. La feuille ne se ferme pas toute seule: l'appelant doit réagir à [onSelect] (en général fermer).
@@ -181,7 +182,7 @@ fun ModelPickerSheet(
                 if (missingSelected && query.isBlank()) {
                     item(key = "missing") {
                         SimpleModelRow(
-                            title = selectedId.substringAfterLast('/'),
+                            title = shortModelName(selectedId),
                             subtitle = "Indisponible dans la liste actuelle",
                             onClick = { onSelect(selectedId) },
                         )
@@ -247,11 +248,12 @@ private fun SimpleModelRow(title: String, subtitle: String, onClick: () -> Unit)
 
 @Composable
 private fun ModelRow(model: ModelInfo, plan: PlanInfo?, selected: Boolean, onClick: () -> Unit) {
-    val fireworks = model.provider == Provider.FIREWORKS
+    // Featherless est au forfait: seuls Fireworks et NanoGPT ont un coût par modèle.
+    val hasCost = model.provider != Provider.FEATHERLESS
     val offPlan = model.availableOnPlan == false
     val subtitle = when {
         model.gated -> GATED_HINT
-        offPlan -> NOT_IN_PLAN_LABEL + " · " + modelSubtitle(model, plan)
+        offPlan -> offPlanLabel(model) + " · " + modelSubtitle(model, plan)
         else -> modelSubtitle(model, plan)
     }
     val cost = model.concurrencyCost
@@ -274,9 +276,9 @@ private fun ModelRow(model: ModelInfo, plan: PlanInfo?, selected: Boolean, onCli
                     color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                if (fireworks) {
+                if (hasCost) {
                     Spacer(Modifier.width(6.dp))
-                    CostBadge(model.id, showUnknown = true)
+                    CostBadge(model, showUnknown = true)
                 }
                 if (cost != null && cost > 1) {
                     Spacer(Modifier.width(6.dp))

@@ -6,6 +6,7 @@ import app.fwchat.domain.ModelInfo
 import app.fwchat.domain.PlanInfo
 import app.fwchat.domain.Provider
 import app.fwchat.domain.SystemPrompt
+import app.fwchat.domain.shortModelName
 import app.fwchat.ui.common.effectiveContextLabel
 import app.fwchat.ui.common.formatContext
 import app.fwchat.ui.common.formatInt
@@ -40,7 +41,7 @@ fun isStaleDefaultPrompt(defaultId: String?, prompts: List<SystemPrompt>): Boole
 fun modelSummary(modelId: String?, models: List<ModelInfo>, plan: PlanInfo? = null): String {
     if (modelId == null) return "Aucun modèle choisi"
     val info = models.firstOrNull { it.id == modelId }
-        ?: return modelId.substringAfterLast('/') + " · indisponible dans la liste actuelle"
+        ?: return shortModelName(modelId) + " · indisponible dans la liste actuelle"
     val ctx = effectiveContextLabel(info, plan)?.let { "contexte $it" } ?: "contexte inconnu"
     return "${info.shortId} · $ctx"
 }

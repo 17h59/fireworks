@@ -1,6 +1,7 @@
 package app.fwchat.ui.common
 
 import app.fwchat.data.net.GenParamsCompat
+import app.fwchat.data.net.ReasoningEffortMapping
 import app.fwchat.domain.GenParams
 import app.fwchat.domain.Provider
 import app.fwchat.domain.ReasoningEffort
@@ -26,10 +27,27 @@ object GenParamsLogic {
 
     /**
      * Certains modèles Fireworks (glm / gpt-oss) refusent reasoning_effort = none. Featherless n'a pas cette
-     * restriction: « Aucun » y est toujours proposé.
+     * restriction: « Aucun » y est toujours proposé. NanoGPT: seulement si le modèle l'annonce dans [efforts].
      */
-    fun supportsNoReasoning(modelId: String?): Boolean =
-        isFeatherless(modelId) || GenParamsCompat.supportsNoReasoning(modelId)
+    fun supportsNoReasoning(modelId: String?, efforts: List<String>? = null): Boolean = when {
+        isNanoGpt(modelId) -> efforts != null && ReasoningEffort.NONE.api in efforts
+        isFeatherless(modelId) -> true
+        else -> GenParamsCompat.supportsNoReasoning(modelId)
+    }
+
+    private fun isNanoGpt(modelId: String?): Boolean =
+        modelId != null && Provider.fromModelId(modelId) == Provider.NANOGPT
+
+    /** NanoGPT: dit ce qui sera vraiment envoyé quand le modèle n'a pas le niveau choisi, null s'il n'y a rien à dire. */
+    fun nanoGptReasoningHint(params: GenParams, modelId: String?, efforts: List<String>?): String? {
+        val chosen = params.reasoningEffort ?: return null
+        if (!isNanoGpt(modelId) || efforts == null || chosen == ReasoningEffort.NONE) return null
+        val sent = ReasoningEffortMapping.resolve(chosen, efforts)
+            ?: return "Ce modèle n'a pas de réglage de raisonnement : le niveau est ignoré."
+        if (sent == chosen.api) return null
+        val label = ReasoningEffort.entries.firstOrNull { it.api == sent }?.let(::reasoningLabel) ?: sent
+        return "Ce modèle n'a pas ce niveau : « $label » sera utilisé."
+    }
 
     /** Aide affichée pour les modèles Featherless (seul « Aucun » agit), null sinon. */
     fun featherlessReasoningHint(modelId: String?): String? =
@@ -39,13 +57,13 @@ object GenParamsLogic {
         } else null
 
     /** Valeur globale « Aucun » ignorée par le modèle (glm / gpt-oss): aide discrète dans l'éditeur. */
-    fun noReasoningIgnored(params: GenParams, modelId: String?): Boolean =
-        params.reasoningEffort == ReasoningEffort.NONE && !supportsNoReasoning(modelId)
+    fun noReasoningIgnored(params: GenParams, modelId: String?, efforts: List<String>? = null): Boolean =
+        params.reasoningEffort == ReasoningEffort.NONE && !supportsNoReasoning(modelId, efforts)
 
     /** Options de la rangée de chips (null = « Défaut », non envoyé), dans l'ordre d'affichage. */
-    fun reasoningOptions(modelId: String?): List<ReasoningEffort?> = buildList {
+    fun reasoningOptions(modelId: String?, efforts: List<String>? = null): List<ReasoningEffort?> = buildList {
         add(null)
-        if (supportsNoReasoning(modelId)) add(ReasoningEffort.NONE)
+        if (supportsNoReasoning(modelId, efforts)) add(ReasoningEffort.NONE)
         add(ReasoningEffort.LOW)
         add(ReasoningEffort.MEDIUM)
         add(ReasoningEffort.HIGH)

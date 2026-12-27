@@ -62,9 +62,17 @@ object ModelPricing {
 
 /** Palier de coût de 1 (économique) à 4 (très cher), ou null si le prix est inconnu. */
 fun costTier(id: String): Int? {
-    // Table de prix Fireworks seulement: aucun palier pour Featherless.
-    if (Provider.fromModelId(id) != Provider.FIREWORKS && '/' in id) return null
-    val mixed = ModelPricing.priceOf(id)?.blended ?: return null
+    // Table de prix Fireworks seulement: aucun palier pour les autres fournisseurs.
+    val provider = Provider.fromModelId(id)
+    if (provider == Provider.NANOGPT || (provider != Provider.FIREWORKS && '/' in id)) return null
+    return ModelPricing.priceOf(id)?.let(::tierOf)
+}
+
+/** Palier d'un modèle: prix de l'API s'il est fourni, sinon la table de prix. */
+fun costTier(model: ModelInfo): Int? = model.price?.let(::tierOf) ?: costTier(model.id)
+
+private fun tierOf(price: ModelPrice): Int {
+    val mixed = price.blended
     return when {
         mixed < ModelPricing.TIER_1_MAX -> 1
         mixed < ModelPricing.TIER_2_MAX -> 2
@@ -76,8 +84,19 @@ fun costTier(id: String): Int? {
 /** « $ » à « $$$$ », ou null si le prix est inconnu. */
 fun costIcons(id: String): String? = costTier(id)?.let { "$".repeat(it) }
 
+/** « Inclus » pour un modèle couvert par l'abonnement actif, sinon « $ » à « $$$$ », ou null si le prix est inconnu. */
+fun costLabel(model: ModelInfo): String? =
+    if (model.includedInPlan) INCLUDED_LABEL else costTier(model)?.let { "$".repeat(it) }
+
+const val INCLUDED_LABEL = "Inclus"
+
+fun costDescription(model: ModelInfo): String? =
+    if (model.includedInPlan) "Inclus dans ton abonnement" else describeTier(costTier(model))
+
 /** Traduction du palier pour l'accessibilité, ex. « Coût : élevé ». */
-fun costDescription(id: String): String? = when (costTier(id)) {
+fun costDescription(id: String): String? = describeTier(costTier(id))
+
+private fun describeTier(tier: Int?): String? = when (tier) {
     1 -> "Coût : faible"
     2 -> "Coût : moyen"
     3 -> "Coût : élevé"

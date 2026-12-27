@@ -7,6 +7,7 @@ import app.fwchat.domain.ModelInfo
 import app.fwchat.domain.ModelRepository
 import app.fwchat.domain.Provider
 import app.fwchat.domain.SettingsRepository
+import app.fwchat.domain.apiModelId
 import app.fwchat.ui.settings.describeNetworkError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -23,17 +24,28 @@ private val FEATHERLESS_PREFERRED = listOf(
     "llama-3.1-8b-instruct", "qwen2.5-7b-instruct", "qwen3-8b", "mistral-7b-instruct", "gemma-2-9b-it",
 )
 
+/** Modèles ouverts, connus et peu coûteux préférés sur NanoGPT, dans l'ordre (ids exacts de l'API). */
+private val NANOGPT_PREFERRED = listOf("z-ai/glm-5.3-flash", "openai/gpt-oss-120b", "minimax/minimax-m3")
+
 /**
  * Modèle par défaut conseillé.
  * Fireworks: glm-5p3-flash, sinon gpt-oss-120b, sinon le premier de la liste.
  * Featherless: parmi les modèles utilisables sur le plan (ni verrouillés, ni hors plan), un petit modèle
  * conversationnel connu s'il est présent, sinon le premier utilisable, sinon le premier de la liste.
+ * NanoGPT: un modèle connu couvert par l'abonnement, sinon le moins cher des modèles couverts, sinon le moins cher des
+ * modèles utilisables, sinon le premier de la liste.
  */
 fun pickDefaultModel(models: List<ModelInfo>, provider: Provider = Provider.FIREWORKS): String? = when (provider) {
     Provider.FIREWORKS ->
         (models.firstOrNull { "glm-5p3-flash" in it.id }
             ?: models.firstOrNull { "gpt-oss-120b" in it.id }
             ?: models.firstOrNull())?.id
+    Provider.NANOGPT -> {
+        val usable = models.filter { it.availableOnPlan != false }
+        val covered = usable.filter { it.inSubscription }
+        val preferred = NANOGPT_PREFERRED.firstNotNullOfOrNull { id -> covered.firstOrNull { apiModelId(it.id) == id } }
+        (preferred ?: covered.minByOrNull(::blendedPrice) ?: usable.minByOrNull(::blendedPrice) ?: models.firstOrNull())?.id
+    }
     Provider.FEATHERLESS -> {
         val usable = models.filter { !it.gated && it.availableOnPlan != false }
         val preferred = FEATHERLESS_PREFERRED.firstNotNullOfOrNull { key ->
@@ -42,6 +54,8 @@ fun pickDefaultModel(models: List<ModelInfo>, provider: Provider = Provider.FIRE
         (preferred ?: usable.firstOrNull() ?: models.firstOrNull())?.id
     }
 }
+
+private fun blendedPrice(m: ModelInfo): Double = m.price?.blended ?: Double.MAX_VALUE
 
 /**
  * Si le fournisseur n'a pas de modèle par défaut (ou s'il a disparu de sa liste), choisit celui de

@@ -59,8 +59,10 @@ data class ChatUiState(
     val modelId: String? = null,
     /** false si le modèle du chat n'est plus dans la liste (et que la liste est chargée). */
     val modelAvailable: Boolean = true,
-    /** Modèles du fournisseur ACTIF (liste du sélecteur). Le modèle du chat peut venir de l'autre fournisseur. */
+    /** Modèles du fournisseur ACTIF (liste du sélecteur). Le modèle du chat peut venir d'un autre fournisseur. */
     val models: List<ModelInfo> = emptyList(),
+    /** Fiche du modèle courant (prix, niveaux de raisonnement), null si absente de la liste. */
+    val modelInfo: ModelInfo? = null,
     val activeProvider: Provider = Provider.FIREWORKS,
     val providersWithKey: Set<Provider> = emptySet(),
     /** Plan Featherless en cache (contexte effectif dans le sélecteur). */
@@ -267,6 +269,7 @@ class ChatViewModel(
                 title = "",
                 modelId = d.modelId,
                 modelAvailable = d.modelId == null || e.models.owner.isEmpty() || e.models.owner.any { it.id == d.modelId },
+                modelInfo = e.models.owner.firstOrNull { it.id == d.modelId },
                 models = e.models.active,
                 activeProvider = defaults.activeProvider,
                 providersWithKey = defaults.providersWithKey,
@@ -295,6 +298,7 @@ class ChatViewModel(
             title = chat?.title.orEmpty(),
             modelId = chat?.modelId,
             modelAvailable = chat == null || e.models.owner.isEmpty() || e.models.owner.any { it.id == chat.modelId },
+            modelInfo = e.models.owner.firstOrNull { it.id == chat?.modelId },
             models = e.models.active,
             activeProvider = defaults.activeProvider,
             providersWithKey = defaults.providersWithKey,

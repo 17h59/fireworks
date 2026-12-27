@@ -34,7 +34,7 @@ import kotlin.coroutines.resumeWithException
 import kotlin.random.Random
 
 /**
- * Socle commun aux fournisseurs « compatibles OpenAI » (Fireworks, Featherless): streaming SSE, relances avant le
+ * Socle commun aux fournisseurs « compatibles OpenAI » (Fireworks, Featherless, NanoGPT): streaming SSE, relances avant le
  * flux, requêtes GET. Les sous-classes fournissent l'URL, le corps de requête et le mapping d'erreurs.
  *
  * @param maxAttempts nombre maximal d'essais d'une requête de chat (1 = pas de relance). Une relance n'a lieu que sur
@@ -85,10 +85,14 @@ internal abstract class OpenAiCompatClient(
     }
 
     /** GET dont la réponse (déjà vérifiée: 2xx) est à lire puis fermer par l'appelant, hors du thread principal. */
-    protected suspend fun getResponse(url: String, apiKey: String?): Response {
-        val request = Request.Builder().url(url)
+    protected suspend fun getResponse(url: String, apiKey: String?): Response = execute(
+        Request.Builder().url(url)
             .apply { if (!apiKey.isNullOrBlank()) header("Authorization", "Bearer $apiKey") }
-            .header("Accept", "application/json").extraHeaders().get().build()
+            .header("Accept", "application/json").extraHeaders().get().build(),
+    )
+
+    /** Exécute [request]; lève l'erreur traduite si la réponse n'est pas 2xx. */
+    protected suspend fun execute(request: Request): Response {
         val response = try {
             httpClient.newCall(request).await()
         } catch (e: IOException) {
@@ -145,7 +149,11 @@ internal abstract class OpenAiCompatClient(
     /** Délai avant la prochaine tentative, ou null si l'erreur n'est pas relançable. */
     private fun retryDelayMs(e: FireworksException, attempt: Int): Long? {
         if (!isRetryable(e)) return null
-        val retryAfterMs = (e as? FireworksException.RateLimited)?.retryAfterSeconds?.let { it.coerceAtLeast(0) * 1000L }
+        val retryAfterMs = when (e) {
+            is FireworksException.RateLimited -> e.retryAfterSeconds
+            is FireworksException.NoCapacity -> e.retryAfterSeconds
+            else -> null
+        }?.let { it.coerceAtLeast(0) * 1000L }
         if (retryAfterMs != null) return retryAfterMs.takeIf { it <= maxRetryAfterMs }
         // Backoff exponentiel avec jitter: entre la moitié et la totalité de base * 2^(essai-1).
         val ceiling = retryBaseDelayMs shl (attempt - 1).coerceAtMost(10)
@@ -185,8 +193,8 @@ internal abstract class OpenAiCompatClient(
                 return
             }
             val obj = runCatching { DataJson.parseToJsonElement(payload) as? JsonObject }.getOrNull() ?: return
-            // Erreur embarquée dans le flux.
-            if (obj["error"] != null && obj["choices"] == null) {
+            // Erreur embarquée dans le flux (NanoGPT la joint à un choix `finish_reason: "error"`).
+            if (obj["error"] != null && (obj["choices"] == null || obj["error"] is JsonObject)) {
                 fail(mapError(0, payload, null))
                 return
             }

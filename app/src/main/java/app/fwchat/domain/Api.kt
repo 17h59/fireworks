@@ -11,6 +11,11 @@ data class ChatRequest(
     /** Premier élément = system si le chat a un prompt système; jamais de system sinon. */
     val messages: List<ApiMessage>,
     val params: GenParams,
+    /**
+     * NanoGPT: niveau de raisonnement DÉJÀ adapté au modèle (voir `ReasoningEffortMapping`), envoyé tel quel;
+     * null = non envoyé. Ignoré par les autres fournisseurs, qui lisent [params].
+     */
+    val reasoningEffort: String? = null,
 )
 
 sealed interface StreamEvent {
@@ -22,17 +27,26 @@ sealed interface StreamEvent {
 
 sealed class FireworksException(message: String, cause: Throwable? = null) : Exception(message, cause) {
     class Unauthorized(msg: String) : FireworksException(msg)
-    class InsufficientCredit(msg: String) : FireworksException(msg)
-    /** [concurrency] = limite de CONCURRENCE (Featherless) plutôt qu'un débit de requêtes. */
-    class RateLimited(msg: String, val retryAfterSeconds: Int?, val concurrency: Boolean = false) : FireworksException(msg)
+    class InsufficientCredit(msg: String, val provider: Provider = Provider.FIREWORKS) : FireworksException(msg)
+    /**
+     * [concurrency] = limite de CONCURRENCE (Featherless) plutôt qu'un débit de requêtes.
+     * [retryable] = false: le serveur dit qu'une relance ne servira à rien (NanoGPT, `failure.retryable`).
+     */
+    class RateLimited(
+        msg: String, val retryAfterSeconds: Int?, val concurrency: Boolean = false, val retryable: Boolean = true,
+    ) : FireworksException(msg)
+    /** NanoGPT: clé refusée trop de fois, bloquée quelques minutes. Jamais relancé. */
+    class KeyThrottled(msg: String, val retryAfterSeconds: Int?) : FireworksException(msg)
+    /** NanoGPT: clé valide mais accès refusé (modèle non autorisé pour cette clé, etc.). */
+    class Forbidden(msg: String, val provider: Provider) : FireworksException(msg)
     /** Featherless: modèle verrouillé (HuggingFace), il faut connecter son compte sur [url]. */
     class ModelGated(val url: String?, msg: String = "Modèle verrouillé") : FireworksException(msg)
-    /** Featherless: modèle hors du plan de l'utilisateur. */
-    class ModelNotInPlan(msg: String) : FireworksException(msg)
+    /** Modèle hors du plan (Featherless) ou de l'abonnement (NanoGPT) de l'utilisateur. */
+    class ModelNotInPlan(msg: String, val provider: Provider = Provider.FEATHERLESS) : FireworksException(msg)
     /** Featherless: modèle froid (chargement long). */
     class ModelCold(msg: String) : FireworksException(msg)
     /** 503: capacité insuffisante pour ce modèle. */
-    class NoCapacity(msg: String) : FireworksException(msg)
+    class NoCapacity(msg: String, val retryAfterSeconds: Int? = null) : FireworksException(msg)
     /** 404 / NOT_FOUND sur le modèle: déclenche un rechargement de la liste. */
     class ModelNotFound(msg: String) : FireworksException(msg)
     class ContextLengthExceeded(msg: String) : FireworksException(msg)
@@ -41,7 +55,7 @@ sealed class FireworksException(message: String, cause: Throwable? = null) : Exc
 }
 
 /**
- * Client d'un fournisseur (Fireworks ou Featherless). Aucune dépendance Android.
+ * Client d'un fournisseur ([Provider]). Aucune dépendance Android.
  * Les erreurs sont des [FireworksException] (nom historique, valable pour tous les fournisseurs).
  */
 interface ChatApi {
@@ -52,6 +66,8 @@ interface ChatApi {
     fun streamChat(apiKey: String, request: ChatRequest): Flow<StreamEvent>
     /** Plan de l'abonnement (Featherless seulement); null si le fournisseur n'en a pas. */
     suspend fun plan(apiKey: String): PlanInfo? = null
+    /** Solde et abonnement (NanoGPT seulement); null si le fournisseur n'en expose pas. Lève si la clé est refusée. */
+    suspend fun account(apiKey: String): AccountInfo? = null
 }
 
 /** Routeur Provider -> [ChatApi], utilisé par le moteur et le dépôt de modèles. */

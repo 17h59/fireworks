@@ -236,14 +236,14 @@ internal class FeatherlessApiImpl(
     }
 }
 
-private fun JsonElement?.asInt(): Int? {
+internal fun JsonElement?.asInt(): Int? {
     val p = this as? JsonPrimitive ?: return null
     p.contentOrNull ?: return null
     p.content.toIntOrNull()?.let { return it }
     return p.doubleOrNull?.takeIf { it.isFinite() }?.coerceIn(Int.MIN_VALUE.toDouble(), Int.MAX_VALUE.toDouble())?.toInt()
 }
 
-private fun JsonElement?.asBool(): Boolean? =
+internal fun JsonElement?.asBool(): Boolean? =
     (this as? JsonPrimitive)?.takeIf { !it.isString }?.contentOrNull?.toBooleanStrictOrNull()
 
 private val URL_REGEX = Regex("""https?://[^\s"'<>)\]]+""")
@@ -258,7 +258,8 @@ internal fun mapFeatherlessError(httpCode: Int, body: String, retryAfter: String
     val lower = message.lowercase()
     return when {
         httpCode == 401 || code == "unauthorized" -> FireworksException.Unauthorized(message)
-        httpCode == 402 || code == "payment_required" -> FireworksException.InsufficientCredit(message)
+        httpCode == 402 || code == "payment_required" ->
+            FireworksException.InsufficientCredit(message, Provider.FEATHERLESS)
         code == "model_gated_needs_oauth" ->
             FireworksException.ModelGated(URL_REGEX.find(message)?.value?.trimEnd('.', ',', ';'), message)
         httpCode == 403 -> FireworksException.ModelNotInPlan(message)

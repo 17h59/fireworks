@@ -190,7 +190,7 @@ class SettingsViewModel(
         local.update { if (it.keyError != null) it.copy(keyError = null, keyProvider = null) else it }
     }
 
-    /** Segment « Fireworks | Featherless »: change de mode. Sans clé pour ce fournisseur, rien (l'UI ouvre l'ajout). */
+    /** Segment des fournisseurs: change de mode. Sans clé pour ce fournisseur, rien (l'UI ouvre l'ajout). */
     fun selectProvider(provider: Provider) {
         viewModelScope.launch {
             try {
@@ -273,7 +273,7 @@ class SettingsViewModel(
     }
 
     /**
-     * Efface la clé de [provider]. Si c'était celle du mode actif et que l'autre fournisseur a une clé, on bascule
+     * Efface la clé de [provider]. Si c'était celle du mode actif et qu'un autre fournisseur a une clé, on bascule
      * dessus; sans aucune clé, l'UI est renvoyée vers l'onboarding via [SettingsEvent.ApiKeyRemoved].
      */
     fun removeKey(provider: Provider) {

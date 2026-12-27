@@ -72,6 +72,7 @@ import app.fwchat.ui.common.GenParamsEditor
 import app.fwchat.ui.common.ModelPickerSheet
 import app.fwchat.ui.common.PromptPickerSheet
 import app.fwchat.ui.common.ProviderSegments
+import app.fwchat.domain.ModelInfo
 import app.fwchat.domain.Provider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -245,12 +246,16 @@ fun SettingsScreen(
             SectionDivider()
 
             // ------------------------------------------------------------ modèle par défaut
+            val defaultModelInfo = remember(state.models, state.defaultModelId) {
+                state.models.firstOrNull { it.id == state.defaultModelId }
+            }
             Section("Modèle par défaut (${state.activeProvider.label})") {
                 ClickableRow(
                     title = modelSummary(state.defaultModelId, state.models, state.plan),
                     subtitle = "Utilisé pour les nouveaux chats",
                     onClick = { showModels = true },
-                    costModelId = state.defaultModelId?.takeIf { state.activeProvider == Provider.FIREWORKS },
+                    costModelId = state.defaultModelId?.takeIf { state.activeProvider != Provider.FEATHERLESS },
+                    costModel = defaultModelInfo,
                 )
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 8.dp),
@@ -279,12 +284,21 @@ fun SettingsScreen(
 
             SectionDivider()
 
-            if (state.activeProvider == Provider.FIREWORKS) {
+            when (state.activeProvider) {
+              Provider.FIREWORKS -> {
                 // -------------------------------------------------------- dépenses et crédit (Fireworks seulement)
                 Section("Dépenses & crédit") {
                     BillingCard(billing = container.billing, scope = container.appScope)
                 }
-            } else {
+              }
+              Provider.NANOGPT -> Section("Compte NanoGPT") {
+                  NanoGptAccountCard(
+                      repository = container.nanoGptAccount,
+                      scope = container.appScope,
+                      keyHint = state.keyHints[Provider.NANOGPT],
+                  )
+              }
+              Provider.FEATHERLESS -> {
                 // -------------------------------------------------------- plan Featherless
                 Section("Plan Featherless") {
                     PlanCard(
@@ -294,6 +308,7 @@ fun SettingsScreen(
                         onReload = viewModel::loadPlan,
                     )
                 }
+              }
             }
 
             SectionDivider()
@@ -327,6 +342,7 @@ fun SettingsScreen(
                         params = params,
                         onChange = viewModel::onParamsChange,
                         modelId = state.defaultModelId,
+                        reasoningEfforts = defaultModelInfo?.reasoningEfforts,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     )
                 }
@@ -378,7 +394,7 @@ fun SettingsScreen(
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
                 Text(
-                    "Application locale pour Fireworks AI et Featherless. Aucune donnée ne quitte ton téléphone hormis les requêtes d'inférence.",
+                    "Application locale pour Fireworks AI, Featherless et NanoGPT. Aucune donnée ne quitte ton téléphone hormis les requêtes d'inférence.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -543,7 +559,7 @@ private fun SectionDivider() {
 }
 
 @Composable
-private fun ClickableRow(title: String, subtitle: String, onClick: () -> Unit, costModelId: String? = null) {
+private fun ClickableRow(title: String, subtitle: String, onClick: () -> Unit, costModelId: String? = null, costModel: ModelInfo? = null) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -557,7 +573,7 @@ private fun ClickableRow(title: String, subtitle: String, onClick: () -> Unit, c
                 Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f, fill = false))
                 if (costModelId != null) {
                     androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
-                    CostBadge(costModelId)
+                    if (costModel != null) CostBadge(costModel) else CostBadge(costModelId)
                 }
             }
             Text(

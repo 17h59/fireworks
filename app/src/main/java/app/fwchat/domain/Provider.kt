@@ -3,13 +3,33 @@ package app.fwchat.domain
 /** Fournisseur d'inférence. Celui d'un chat se déduit de son modèle ([fromModelId]), sans migration. */
 enum class Provider(val label: String) {
     FIREWORKS("Fireworks"),
-    FEATHERLESS("Featherless");
+    FEATHERLESS("Featherless"),
+    NANOGPT("NanoGPT");
 
     companion object {
-        /** Les ids Fireworks commencent par « accounts/ »; tout le reste (ids HuggingFace « org/nom ») est Featherless. */
-        fun fromModelId(id: String): Provider = if (id.startsWith("accounts/")) FIREWORKS else FEATHERLESS
+        /**
+         * Les ids Fireworks commencent par « accounts/ », les ids NanoGPT par notre préfixe [NANOGPT_ID_PREFIX]; tout le
+         * reste (ids HuggingFace « org/nom ») est Featherless.
+         */
+        fun fromModelId(id: String): Provider = when {
+            id.startsWith("accounts/") -> FIREWORKS
+            id.startsWith(NANOGPT_ID_PREFIX) -> NANOGPT
+            else -> FEATHERLESS
+        }
     }
 }
+
+/**
+ * Préfixe INTERNE des ids NanoGPT: l'API utilise des ids « org/nom » indiscernables de ceux de Featherless. Un « : »
+ * est impossible dans une organisation HuggingFace, donc aucun conflit. Jamais envoyé au serveur, jamais affiché.
+ */
+const val NANOGPT_ID_PREFIX = "nanogpt:"
+
+/** Id tel que l'API du fournisseur l'attend (sans le préfixe interne NanoGPT). */
+fun apiModelId(id: String): String = id.removePrefix(NANOGPT_ID_PREFIX)
+
+/** Nom court affiché d'un modèle: « nanogpt:z-ai/glm-5.3:thinking » -> « glm-5.3:thinking ». */
+fun shortModelName(id: String): String = apiModelId(id).substringAfterLast('/')
 
 /** Plan Featherless (`GET /v1/plan`). */
 data class PlanInfo(

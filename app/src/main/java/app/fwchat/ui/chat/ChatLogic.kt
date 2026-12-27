@@ -6,6 +6,7 @@ import app.fwchat.domain.MessageStatus
 import app.fwchat.domain.Role
 import app.fwchat.domain.StreamingText
 import app.fwchat.domain.SystemPrompt
+import app.fwchat.domain.shortModelName
 import app.fwchat.ui.common.formatInt
 import app.fwchat.ui.prompts.resolvePlaceholders
 import java.time.ZonedDateTime
@@ -88,7 +89,7 @@ object ConversationFormatter {
     ): String = buildString {
         append(title.ifBlank { "Nouveau chat" })
         append('\n')
-        if (modelId != null) append("Modèle : ").append(modelId.substringAfterLast('/')).append('\n')
+        if (modelId != null) append("Modèle : ").append(shortModelName(modelId)).append('\n')
         if (promptName != null) append("Prompt système : ").append(promptName).append('\n')
         for (m in messages) {
             append('\n')
@@ -96,7 +97,7 @@ object ConversationFormatter {
                 Role.USER -> append("Toi :\n")
                 Role.ASSISTANT -> {
                     append("Assistant")
-                    m.modelId?.let { append(" (").append(it.substringAfterLast('/')).append(')') }
+                    m.modelId?.let { append(" (").append(shortModelName(it)).append(')') }
                     append(" :\n")
                 }
             }
@@ -114,7 +115,7 @@ object ConversationFormatter {
     /** Ligne discrète sous une réponse terminée: « glm-5p3 · 1 240 tokens ». */
     fun meta(message: Message): String? {
         val parts = ArrayList<String>(3)
-        message.modelId?.let { parts += it.substringAfterLast('/') }
+        message.modelId?.let { parts += shortModelName(it) }
         message.completionTokens?.let { parts += "${formatInt(it)} tokens" }
         if (message.isTruncated()) parts += "tronquée"
         if (message.edited) parts += "modifié"
@@ -134,7 +135,7 @@ enum class ErrorKind {
     INVALID_KEY, MODEL_NOT_FOUND, CUT_DURING_REASONING,
     /** Featherless: modèle verrouillé (HuggingFace). */
     MODEL_GATED,
-    /** Featherless: modèle hors du plan. */
+    /** Modèle hors du plan (Featherless), de l'abonnement ou des droits de la clé (NanoGPT). */
     MODEL_NOT_IN_PLAN,
     /** Featherless: modèle froid (chargement long). */
     MODEL_COLD,
@@ -156,7 +157,7 @@ object ErrorKinds {
             "clé api" in t && ("invalide" in t || "manquante" in t) -> ErrorKind.INVALID_KEY
             "modèle introuvable" in t -> ErrorKind.MODEL_NOT_FOUND
             "modèle est verrouillé" in t -> ErrorKind.MODEL_GATED
-            "hors de ton plan" in t -> ErrorKind.MODEL_NOT_IN_PLAN
+            "hors de ton plan" in t || "hors de ton abonnement" in t || "accès refusé par" in t -> ErrorKind.MODEL_NOT_IN_PLAN
             "modèle froid" in t -> ErrorKind.MODEL_COLD
             "capacité insuffisante" in t -> ErrorKind.NO_CAPACITY
             "limite de concurrence" in t -> ErrorKind.CONCURRENCY

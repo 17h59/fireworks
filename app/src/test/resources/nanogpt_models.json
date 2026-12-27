@@ -1,0 +1,3101 @@
+{
+ "object": "list",
+ "data": [
+  {
+   "id": "z-ai/glm-5.3-flash",
+   "object": "model",
+   "created": 1787702400,
+   "owned_by": "zhipu",
+   "name": "GLM 5.3 Flash",
+   "description": "…",
+   "context_length": 1048576,
+   "max_output_tokens": 131072,
+   "architecture": {
+    "modality": "text+image+video->text",
+    "input_modalities": [
+     "text",
+     "image",
+     "video"
+    ],
+    "output_modalities": [
+     "text"
+    ]
+   },
+   "capabilities": {
+    "vision": true,
+    "video_input": true,
+    "audio_input": false,
+    "reasoning": true,
+    "tool_calling": true,
+    "parallel_tool_calls": false,
+    "structured_output": true,
+    "pdf_upload": false,
+    "batch_api": true
+   },
+   "open_weights": true,
+   "reasoning_efforts": [
+    "low",
+    "high",
+    "max"
+   ],
+   "reasoning": {
+    "supported_efforts": [
+     "low",
+     "high",
+     "max"
+    ],
+    "toggleable": false
+   },
+   "supported_parameters": [
+    "include_reasoning",
+    "reasoning",
+    "reasoning_effort",
+    "response_format",
+    "structured_outputs",
+    "tools"
+   ],
+   "supported_service_tiers": [],
+   "supported_batch_endpoints": [
+    "/v1/chat/completions"
+   ],
+   "pricing": {
+    "prompt": 0.1,
+    "completion": 0.3,
+    "cacheReadInputPer1kTokens": 2.5e-05,
+    "currency": "USD",
+    "unit": "per_million_tokens"
+   },
+   "cost_estimate": 0.0002,
+   "icon_invert_dark": true,
+   "category": "More",
+   "retirement_date": null,
+   "successor": null,
+   "sampling_parameters": {
+    "status": "partial",
+    "scope": "automatic_routes",
+    "providers": [
+     {
+      "provider": "cohere",
+      "status": "unknown"
+     },
+     {
+      "provider": "fiftyx",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "max_output_tokens",
+       "frequency_penalty",
+       "presence_penalty",
+       "stop",
+       "seed",
+       "min_tokens",
+       "tfs",
+       "eta_cutoff",
+       "epsilon_cutoff",
+       "typical_p",
+       "mirostat_mode",
+       "mirostat_tau",
+       "mirostat_eta",
+       "no_repeat_ngram_size",
+       "stop_token_ids",
+       "include_stop_str_in_output",
+       "ignore_eos",
+       "prompt_logprobs"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 131072
+       },
+       "max_completion_tokens": {
+        "maximum": 131072
+       },
+       "max_output_tokens": {
+        "maximum": 131072
+       }
+      }
+     },
+     {
+      "provider": "pearl-research",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "top_k",
+       "frequency_penalty",
+       "presence_penalty",
+       "stop",
+       "seed",
+       "logprobs"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "top_p": {
+        "minimum": 0,
+        "maximum": 1
+       },
+       "frequency_penalty": {
+        "minimum": -2,
+        "maximum": 2
+       },
+       "presence_penalty": {
+        "minimum": -2,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 943718
+       }
+      }
+     },
+     {
+      "provider": "river",
+      "status": "unknown"
+     },
+     {
+      "provider": "baidu",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "frequency_penalty",
+       "presence_penalty",
+       "repetition_penalty",
+       "stop",
+       "logprobs"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "top_p": {
+        "minimum": 0,
+        "maximum": 1
+       },
+       "frequency_penalty": {
+        "minimum": -2,
+        "maximum": 2
+       },
+       "presence_penalty": {
+        "minimum": -2,
+        "maximum": 2
+       },
+       "repetition_penalty": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 131072
+       }
+      }
+     },
+     {
+      "provider": "modelrun",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "frequency_penalty",
+       "presence_penalty",
+       "repetition_penalty",
+       "stop"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "top_p": {
+        "minimum": 0,
+        "maximum": 1
+       },
+       "frequency_penalty": {
+        "minimum": -2,
+        "maximum": 2
+       },
+       "presence_penalty": {
+        "minimum": -2,
+        "maximum": 2
+       },
+       "repetition_penalty": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 32768
+       }
+      }
+     },
+     {
+      "provider": "darkbloom",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "max_output_tokens",
+       "top_k",
+       "frequency_penalty",
+       "presence_penalty",
+       "repetition_penalty",
+       "stop",
+       "logit_bias",
+       "seed",
+       "logprobs"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 65536
+       },
+       "max_completion_tokens": {
+        "maximum": 65536
+       },
+       "max_output_tokens": {
+        "maximum": 65536
+       }
+      }
+     },
+     {
+      "provider": "parasail-fast",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "top_k",
+       "frequency_penalty",
+       "presence_penalty",
+       "repetition_penalty",
+       "min_p",
+       "top_a",
+       "stop",
+       "logit_bias",
+       "seed",
+       "tfs",
+       "eta_cutoff",
+       "epsilon_cutoff",
+       "typical_p",
+       "stop_token_ids",
+       "include_stop_str_in_output",
+       "ignore_eos",
+       "logprobs",
+       "prompt_logprobs"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 1048576
+       }
+      }
+     },
+     {
+      "provider": "astorias",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "max_output_tokens",
+       "top_k",
+       "stop"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 131072
+       },
+       "max_completion_tokens": {
+        "maximum": 131072
+       },
+       "max_output_tokens": {
+        "maximum": 131072
+       }
+      }
+     },
+     {
+      "provider": "inceptron",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "frequency_penalty",
+       "presence_penalty",
+       "stop",
+       "logit_bias",
+       "seed",
+       "logprobs"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "top_p": {
+        "minimum": 0,
+        "maximum": 1
+       },
+       "frequency_penalty": {
+        "minimum": -2,
+        "maximum": 2
+       },
+       "presence_penalty": {
+        "minimum": -2,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 943718
+       }
+      }
+     },
+     {
+      "provider": "neuralwatt",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "max_output_tokens",
+       "frequency_penalty",
+       "presence_penalty",
+       "stop",
+       "logit_bias",
+       "seed"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       }
+      }
+     },
+     {
+      "provider": "neuralwatt-flex",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "max_output_tokens",
+       "frequency_penalty",
+       "presence_penalty",
+       "stop",
+       "logit_bias",
+       "seed"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       }
+      }
+     },
+     {
+      "provider": "runware",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "max_output_tokens",
+       "frequency_penalty",
+       "presence_penalty",
+       "stop",
+       "logit_bias",
+       "seed"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 131072
+       },
+       "max_completion_tokens": {
+        "maximum": 131072
+       },
+       "max_output_tokens": {
+        "maximum": 131072
+       }
+      }
+     },
+     {
+      "provider": "pareto",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "max_output_tokens",
+       "top_k",
+       "frequency_penalty",
+       "presence_penalty",
+       "repetition_penalty",
+       "min_p",
+       "stop",
+       "seed",
+       "logprobs"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 131072
+       },
+       "max_completion_tokens": {
+        "maximum": 131072
+       },
+       "max_output_tokens": {
+        "maximum": 131072
+       }
+      }
+     },
+     {
+      "provider": "zai",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "top_k"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 1
+       },
+       "top_p": {
+        "minimum": 0,
+        "maximum": 1
+       },
+       "max_tokens": {
+        "maximum": 131072
+       }
+      }
+     },
+     {
+      "provider": "uomi",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "max_output_tokens",
+       "frequency_penalty",
+       "presence_penalty",
+       "stop",
+       "logit_bias",
+       "seed"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 65536
+       },
+       "max_completion_tokens": {
+        "maximum": 65536
+       },
+       "max_output_tokens": {
+        "maximum": 65536
+       }
+      }
+     },
+     {
+      "provider": "tensorix",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "max_output_tokens",
+       "frequency_penalty",
+       "presence_penalty",
+       "stop",
+       "logit_bias",
+       "seed"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 131072
+       },
+       "max_completion_tokens": {
+        "maximum": 131072
+       },
+       "max_output_tokens": {
+        "maximum": 131072
+       }
+      }
+     },
+     {
+      "provider": "fireworks",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "top_k",
+       "frequency_penalty",
+       "presence_penalty",
+       "repetition_penalty",
+       "stop",
+       "logit_bias",
+       "logprobs"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "top_p": {
+        "minimum": 0,
+        "maximum": 1
+       },
+       "frequency_penalty": {
+        "minimum": -2,
+        "maximum": 2
+       },
+       "presence_penalty": {
+        "minimum": -2,
+        "maximum": 2
+       },
+       "repetition_penalty": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 943718
+       }
+      }
+     },
+     {
+      "provider": "coreweave",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "top_k",
+       "frequency_penalty",
+       "presence_penalty",
+       "repetition_penalty",
+       "stop",
+       "seed",
+       "logprobs"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "top_p": {
+        "minimum": 0,
+        "maximum": 1
+       },
+       "frequency_penalty": {
+        "minimum": -2,
+        "maximum": 2
+       },
+       "presence_penalty": {
+        "minimum": -2,
+        "maximum": 2
+       },
+       "repetition_penalty": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 943718
+       }
+      }
+     },
+     {
+      "provider": "crusoe",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "top_k",
+       "frequency_penalty",
+       "presence_penalty",
+       "repetition_penalty",
+       "min_p",
+       "stop",
+       "logit_bias",
+       "seed"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "top_p": {
+        "minimum": 0,
+        "maximum": 1
+       },
+       "min_p": {
+        "minimum": 0,
+        "maximum": 1
+       },
+       "frequency_penalty": {
+        "minimum": -2,
+        "maximum": 2
+       },
+       "presence_penalty": {
+        "minimum": -2,
+        "maximum": 2
+       },
+       "repetition_penalty": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 943718
+       }
+      }
+     },
+     {
+      "provider": "streamlake",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "stop",
+       "logprobs"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "top_p": {
+        "minimum": 0,
+        "maximum": 1
+       },
+       "max_tokens": {
+        "maximum": 128000
+       }
+      }
+     },
+     {
+      "provider": "wafer",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "max_output_tokens",
+       "top_k",
+       "frequency_penalty",
+       "presence_penalty",
+       "repetition_penalty",
+       "min_p",
+       "stop",
+       "logit_bias",
+       "seed",
+       "logprobs"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 32768
+       },
+       "max_completion_tokens": {
+        "maximum": 32768
+       },
+       "max_output_tokens": {
+        "maximum": 32768
+       }
+      }
+     },
+     {
+      "provider": "deepinfra",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "top_k",
+       "frequency_penalty",
+       "presence_penalty",
+       "repetition_penalty",
+       "min_p",
+       "stop",
+       "logit_bias",
+       "seed"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "top_p": {
+        "minimum": 0,
+        "maximum": 1
+       },
+       "min_p": {
+        "minimum": 0,
+        "maximum": 1
+       },
+       "frequency_penalty": {
+        "minimum": -2,
+        "maximum": 2
+       },
+       "presence_penalty": {
+        "minimum": -2,
+        "maximum": 2
+       },
+       "repetition_penalty": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 131072
+       }
+      }
+     },
+     {
+      "provider": "sailresearch-standard",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 131072
+       },
+       "max_completion_tokens": {
+        "maximum": 131072
+       }
+      }
+     },
+     {
+      "provider": "baseten",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "frequency_penalty",
+       "presence_penalty",
+       "stop"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "top_p": {
+        "minimum": 0,
+        "maximum": 1
+       },
+       "frequency_penalty": {
+        "minimum": -2,
+        "maximum": 2
+       },
+       "presence_penalty": {
+        "minimum": -2,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 131072
+       }
+      }
+     },
+     {
+      "provider": "venice",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "max_output_tokens",
+       "frequency_penalty",
+       "presence_penalty",
+       "stop",
+       "logit_bias",
+       "seed"
+      ],
+      "constraints": {
+       "max_tokens": {
+        "maximum": 131072
+       },
+       "max_completion_tokens": {
+        "maximum": 131072
+       },
+       "max_output_tokens": {
+        "maximum": 131072
+       }
+      }
+     },
+     {
+      "provider": "parasail",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "top_k",
+       "frequency_penalty",
+       "presence_penalty",
+       "repetition_penalty",
+       "stop",
+       "logit_bias",
+       "seed",
+       "logprobs"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "top_p": {
+        "minimum": 0,
+        "maximum": 1
+       },
+       "frequency_penalty": {
+        "minimum": -2,
+        "maximum": 2
+       },
+       "presence_penalty": {
+        "minimum": -2,
+        "maximum": 2
+       },
+       "repetition_penalty": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 943718
+       }
+      }
+     },
+     {
+      "provider": "modal",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "stop",
+       "logprobs"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "top_p": {
+        "minimum": 0,
+        "maximum": 1
+       },
+       "max_tokens": {
+        "maximum": 943718
+       }
+      }
+     },
+     {
+      "provider": "together",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "top_k",
+       "frequency_penalty",
+       "presence_penalty",
+       "repetition_penalty",
+       "min_p",
+       "stop",
+       "logit_bias",
+       "logprobs"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "top_p": {
+        "minimum": 0,
+        "maximum": 1
+       },
+       "min_p": {
+        "minimum": 0,
+        "maximum": 1
+       },
+       "frequency_penalty": {
+        "minimum": -2,
+        "maximum": 2
+       },
+       "presence_penalty": {
+        "minimum": -2,
+        "maximum": 2
+       },
+       "repetition_penalty": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 943717
+       }
+      }
+     },
+     {
+      "provider": "siliconflow",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "top_k",
+       "frequency_penalty"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "top_p": {
+        "minimum": 0,
+        "maximum": 1
+       },
+       "frequency_penalty": {
+        "minimum": -2,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 262144
+       }
+      }
+     },
+     {
+      "provider": "aoru",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "max_output_tokens",
+       "top_k",
+       "frequency_penalty",
+       "presence_penalty",
+       "repetition_penalty",
+       "stop",
+       "seed"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 32768
+       },
+       "max_completion_tokens": {
+        "maximum": 32768
+       },
+       "max_output_tokens": {
+        "maximum": 32768
+       }
+      }
+     },
+     {
+      "provider": "pokee",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "max_output_tokens",
+       "frequency_penalty",
+       "presence_penalty",
+       "stop",
+       "seed"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 60000
+       },
+       "max_completion_tokens": {
+        "maximum": 60000
+       },
+       "max_output_tokens": {
+        "maximum": 60000
+       }
+      }
+     },
+     {
+      "provider": "mango",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "max_output_tokens",
+       "top_k",
+       "frequency_penalty",
+       "presence_penalty",
+       "repetition_penalty",
+       "min_p",
+       "top_a",
+       "stop",
+       "logit_bias",
+       "seed",
+       "logprobs",
+       "prompt_logprobs"
+      ],
+      "constraints": {
+       "max_tokens": {
+        "maximum": 131072
+       },
+       "max_completion_tokens": {
+        "maximum": 131072
+       },
+       "max_output_tokens": {
+        "maximum": 131072
+       }
+      }
+     },
+     {
+      "provider": "scx",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "max_output_tokens",
+       "top_k",
+       "frequency_penalty",
+       "presence_penalty",
+       "stop",
+       "logit_bias",
+       "seed"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 131072
+       },
+       "max_completion_tokens": {
+        "maximum": 131072
+       },
+       "max_output_tokens": {
+        "maximum": 131072
+       }
+      }
+     },
+     {
+      "provider": "ollama",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "frequency_penalty",
+       "presence_penalty",
+       "stop",
+       "seed"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       }
+      }
+     },
+     {
+      "provider": "entrim",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "max_output_tokens",
+       "frequency_penalty",
+       "presence_penalty",
+       "stop",
+       "seed"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 131072
+       },
+       "max_completion_tokens": {
+        "maximum": 131072
+       },
+       "max_output_tokens": {
+        "maximum": 131072
+       }
+      }
+     },
+     {
+      "provider": "reka",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "max_output_tokens",
+       "frequency_penalty",
+       "presence_penalty",
+       "stop",
+       "logit_bias",
+       "seed"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 1048576
+       },
+       "max_completion_tokens": {
+        "maximum": 1048576
+       },
+       "max_output_tokens": {
+        "maximum": 1048576
+       }
+      }
+     },
+     {
+      "provider": "pearl",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "max_output_tokens",
+       "top_k",
+       "frequency_penalty",
+       "presence_penalty",
+       "stop",
+       "seed"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 1048576
+       },
+       "max_completion_tokens": {
+        "maximum": 1048576
+       },
+       "max_output_tokens": {
+        "maximum": 1048576
+       }
+      }
+     },
+     {
+      "provider": "runanywhere",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "max_output_tokens",
+       "frequency_penalty",
+       "presence_penalty",
+       "stop",
+       "seed"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 131072
+       },
+       "max_completion_tokens": {
+        "maximum": 131072
+       },
+       "max_output_tokens": {
+        "maximum": 131072
+       }
+      }
+     },
+     {
+      "provider": "routerhub",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "stop"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 128000
+       },
+       "max_completion_tokens": {
+        "maximum": 128000
+       }
+      }
+     },
+     {
+      "provider": "minima",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "top_k",
+       "frequency_penalty",
+       "presence_penalty",
+       "repetition_penalty",
+       "min_p",
+       "stop",
+       "seed"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 1048576
+       },
+       "max_completion_tokens": {
+        "maximum": 1048576
+       }
+      }
+     },
+     {
+      "provider": "openscale",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "max_output_tokens",
+       "frequency_penalty",
+       "presence_penalty",
+       "stop",
+       "seed"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 131072
+       },
+       "max_completion_tokens": {
+        "maximum": 131072
+       },
+       "max_output_tokens": {
+        "maximum": 131072
+       }
+      }
+     },
+     {
+      "provider": "engy",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "max_output_tokens",
+       "frequency_penalty",
+       "presence_penalty",
+       "stop",
+       "logit_bias",
+       "seed"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 32768
+       },
+       "max_completion_tokens": {
+        "maximum": 32768
+       },
+       "max_output_tokens": {
+        "maximum": 32768
+       }
+      }
+     },
+     {
+      "provider": "greenference",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "max_output_tokens",
+       "top_k",
+       "frequency_penalty",
+       "presence_penalty",
+       "repetition_penalty",
+       "min_p",
+       "stop",
+       "logit_bias",
+       "seed"
+      ],
+      "constraints": {
+       "max_tokens": {
+        "maximum": 131072
+       },
+       "max_completion_tokens": {
+        "maximum": 131072
+       },
+       "max_output_tokens": {
+        "maximum": 131072
+       }
+      }
+     }
+    ]
+   },
+   "privacy": {
+    "zero_data_retention": "unknown",
+    "tee": "unknown",
+    "zdr_lanes_count": null,
+    "availability_verified": false,
+    "providers": [
+     {
+      "provider": "cohere",
+      "explicit_selection_only": true,
+      "classification": "retention_training_unknown",
+      "zdr_policy_eligible": false,
+      "attestation": null
+     },
+     {
+      "provider": "fiftyx",
+      "explicit_selection_only": false,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "pearl-research",
+      "explicit_selection_only": false,
+      "classification": "retention_training_unknown",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "river",
+      "explicit_selection_only": true,
+      "classification": "retention_training_unknown",
+      "zdr_policy_eligible": false,
+      "attestation": null
+     },
+     {
+      "provider": "baidu",
+      "explicit_selection_only": true,
+      "classification": "no_training",
+      "zdr_policy_eligible": false,
+      "attestation": null
+     },
+     {
+      "provider": "modelrun",
+      "explicit_selection_only": true,
+      "classification": "zdr",
+      "zdr_policy_eligible": false,
+      "attestation": null
+     },
+     {
+      "provider": "darkbloom",
+      "explicit_selection_only": false,
+      "classification": "no_training",
+      "zdr_policy_eligible": false,
+      "attestation": null
+     },
+     {
+      "provider": "parasail-fast",
+      "explicit_selection_only": true,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "astorias",
+      "explicit_selection_only": false,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "inceptron",
+      "explicit_selection_only": false,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "neuralwatt",
+      "explicit_selection_only": true,
+      "classification": "no_training",
+      "zdr_policy_eligible": false,
+      "attestation": null
+     },
+     {
+      "provider": "neuralwatt-flex",
+      "explicit_selection_only": true,
+      "classification": "no_training",
+      "zdr_policy_eligible": false,
+      "attestation": null
+     },
+     {
+      "provider": "runware",
+      "explicit_selection_only": false,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "pareto",
+      "explicit_selection_only": false,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "zai",
+      "explicit_selection_only": false,
+      "classification": "retention_training_unknown",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "uomi",
+      "explicit_selection_only": false,
+      "classification": "retention_training_unknown",
+      "zdr_policy_eligible": false,
+      "attestation": null
+     },
+     {
+      "provider": "tensorix",
+      "explicit_selection_only": false,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "fireworks",
+      "explicit_selection_only": false,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "coreweave",
+      "explicit_selection_only": false,
+      "classification": "no_training",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "crusoe",
+      "explicit_selection_only": false,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "streamlake",
+      "explicit_selection_only": false,
+      "classification": "no_training",
+      "zdr_policy_eligible": false,
+      "attestation": null
+     },
+     {
+      "provider": "wafer",
+      "explicit_selection_only": false,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "deepinfra",
+      "explicit_selection_only": false,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "sailresearch-standard",
+      "explicit_selection_only": false,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "baseten",
+      "explicit_selection_only": false,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "venice",
+      "explicit_selection_only": true,
+      "classification": "retention_training_unknown",
+      "zdr_policy_eligible": false,
+      "attestation": null
+     },
+     {
+      "provider": "parasail",
+      "explicit_selection_only": false,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "modal",
+      "explicit_selection_only": false,
+      "classification": "retention_training_unknown",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "together",
+      "explicit_selection_only": false,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "siliconflow",
+      "explicit_selection_only": false,
+      "classification": "retention_training_unknown",
+      "zdr_policy_eligible": false,
+      "attestation": null
+     },
+     {
+      "provider": "aoru",
+      "explicit_selection_only": true,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "pokee",
+      "explicit_selection_only": false,
+      "classification": "no_training",
+      "zdr_policy_eligible": false,
+      "attestation": null
+     },
+     {
+      "provider": "mango",
+      "explicit_selection_only": true,
+      "classification": "logs_training_unknown",
+      "zdr_policy_eligible": false,
+      "attestation": null
+     },
+     {
+      "provider": "scx",
+      "explicit_selection_only": true,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "ollama",
+      "explicit_selection_only": true,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "entrim",
+      "explicit_selection_only": true,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "reka",
+      "explicit_selection_only": false,
+      "classification": "retention_training_unknown",
+      "zdr_policy_eligible": false,
+      "attestation": null
+     },
+     {
+      "provider": "pearl",
+      "explicit_selection_only": true,
+      "classification": "zdr",
+      "zdr_policy_eligible": false,
+      "attestation": null
+     },
+     {
+      "provider": "runanywhere",
+      "explicit_selection_only": true,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "routerhub",
+      "explicit_selection_only": false,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "minima",
+      "explicit_selection_only": false,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "openscale",
+      "explicit_selection_only": true,
+      "classification": "no_training",
+      "zdr_policy_eligible": false,
+      "attestation": null
+     },
+     {
+      "provider": "engy",
+      "explicit_selection_only": true,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "greenference",
+      "explicit_selection_only": true,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     }
+    ]
+   },
+   "subscription": {
+    "included": true,
+    "inputTokenMultiplier": 1,
+    "note": "Included in subscription"
+   }
+  },
+  {
+   "id": "qwen/qwen3.8-max-prime",
+   "object": "model",
+   "created": 1790121600,
+   "owned_by": "qwen",
+   "name": "Qwen3.8 Max Prime",
+   "description": "…",
+   "context_length": 1000000,
+   "max_output_tokens": 131072,
+   "architecture": {
+    "modality": "text+image+video->text",
+    "input_modalities": [
+     "text",
+     "image",
+     "video"
+    ],
+    "output_modalities": [
+     "text"
+    ]
+   },
+   "capabilities": {
+    "vision": true,
+    "video_input": true,
+    "audio_input": false,
+    "reasoning": true,
+    "tool_calling": true,
+    "parallel_tool_calls": false,
+    "structured_output": true,
+    "pdf_upload": false,
+    "batch_api": true
+   },
+   "open_weights": true,
+   "reasoning_efforts": [
+    "minimal",
+    "low",
+    "medium",
+    "high",
+    "xhigh"
+   ],
+   "reasoning": {
+    "supported_efforts": [
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "toggleable": false
+   },
+   "supported_parameters": [
+    "include_reasoning",
+    "reasoning",
+    "reasoning_effort",
+    "response_format",
+    "structured_outputs",
+    "tools"
+   ],
+   "supported_service_tiers": [],
+   "supported_batch_endpoints": [
+    "/v1/chat/completions"
+   ],
+   "pricing": {
+    "prompt": 4,
+    "completion": 12,
+    "cacheReadInputPer1kTokens": 0.0005,
+    "currency": "USD",
+    "unit": "per_million_tokens"
+   },
+   "cost_estimate": 0.01,
+   "category": "More",
+   "retirement_date": null,
+   "successor": null,
+   "sampling_parameters": {
+    "status": "partial",
+    "scope": "automatic_routes",
+    "providers": [
+     {
+      "provider": "alibaba",
+      "status": "unknown"
+     }
+    ]
+   },
+   "privacy": {
+    "zero_data_retention": "unknown",
+    "tee": "unknown",
+    "zdr_lanes_count": null,
+    "availability_verified": false,
+    "providers": [
+     {
+      "provider": "alibaba",
+      "explicit_selection_only": false,
+      "classification": "retention_training_unknown",
+      "zdr_policy_eligible": false,
+      "attestation": null
+     }
+    ]
+   },
+   "subscription": {
+    "included": false,
+    "inputTokenMultiplier": 1,
+    "note": "Not included in subscription"
+   }
+  },
+  {
+   "id": "openai/gpt-oss-120b",
+   "object": "model",
+   "created": 1770076800,
+   "owned_by": "openai",
+   "name": "GPT OSS 120B",
+   "description": "…",
+   "context_length": 128000,
+   "max_output_tokens": 16384,
+   "architecture": {
+    "modality": "text->text",
+    "input_modalities": [
+     "text"
+    ],
+    "output_modalities": [
+     "text"
+    ]
+   },
+   "capabilities": {
+    "vision": false,
+    "video_input": false,
+    "audio_input": false,
+    "reasoning": true,
+    "tool_calling": true,
+    "parallel_tool_calls": false,
+    "structured_output": true,
+    "pdf_upload": false,
+    "batch_api": true
+   },
+   "open_weights": true,
+   "supported_parameters": [
+    "include_reasoning",
+    "response_format",
+    "structured_outputs",
+    "tools"
+   ],
+   "supported_service_tiers": [],
+   "supported_batch_endpoints": [
+    "/v1/chat/completions"
+   ],
+   "pricing": {
+    "prompt": 0.04,
+    "completion": 0.2,
+    "cacheReadInputPer1kTokens": 4e-05,
+    "currency": "USD",
+    "unit": "per_million_tokens"
+   },
+   "cost_estimate": 0.0018,
+   "icon_invert_dark": true,
+   "category": "More",
+   "retirement_date": null,
+   "successor": null,
+   "sampling_parameters": {
+    "status": "unknown",
+    "scope": "automatic_routes",
+    "providers": [
+     {
+      "provider": "runware",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "max_output_tokens",
+       "frequency_penalty",
+       "presence_penalty",
+       "stop",
+       "logit_bias",
+       "seed"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       }
+      }
+     },
+     {
+      "provider": "aster",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "max_output_tokens",
+       "frequency_penalty",
+       "presence_penalty",
+       "stop",
+       "logit_bias",
+       "seed"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       }
+      }
+     },
+     {
+      "provider": "aster-fast",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "max_output_tokens",
+       "frequency_penalty",
+       "presence_penalty",
+       "stop",
+       "logit_bias",
+       "seed"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       }
+      }
+     },
+     {
+      "provider": "tinfoil",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "frequency_penalty",
+       "presence_penalty",
+       "stop"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 16384
+       }
+      }
+     },
+     {
+      "provider": "deepinfra",
+      "status": "unknown"
+     },
+     {
+      "provider": "akash",
+      "status": "unknown"
+     },
+     {
+      "provider": "venice",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "max_output_tokens",
+       "frequency_penalty",
+       "presence_penalty",
+       "stop",
+       "logit_bias",
+       "seed"
+      ],
+      "constraints": {
+       "max_tokens": {
+        "maximum": 16384
+       },
+       "max_completion_tokens": {
+        "maximum": 16384
+       },
+       "max_output_tokens": {
+        "maximum": 16384
+       }
+      }
+     },
+     {
+      "provider": "uomi",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "max_output_tokens",
+       "frequency_penalty",
+       "presence_penalty",
+       "stop",
+       "logit_bias",
+       "seed"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 65536
+       },
+       "max_completion_tokens": {
+        "maximum": 65536
+       },
+       "max_output_tokens": {
+        "maximum": 65536
+       }
+      }
+     },
+     {
+      "provider": "siliconflow",
+      "status": "unknown"
+     },
+     {
+      "provider": "google",
+      "status": "unknown"
+     },
+     {
+      "provider": "baseten",
+      "status": "unknown"
+     },
+     {
+      "provider": "parasail",
+      "status": "unknown"
+     },
+     {
+      "provider": "sambanova",
+      "status": "unknown"
+     },
+     {
+      "provider": "groq",
+      "status": "unknown"
+     },
+     {
+      "provider": "crusoe",
+      "status": "unknown"
+     },
+     {
+      "provider": "cerebras",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "stop",
+       "seed"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       }
+      }
+     },
+     {
+      "provider": "coreweave",
+      "status": "unknown"
+     },
+     {
+      "provider": "primeintellect",
+      "status": "unknown"
+     },
+     {
+      "provider": "scx",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "max_output_tokens",
+       "top_k",
+       "frequency_penalty",
+       "presence_penalty",
+       "stop",
+       "logit_bias",
+       "seed"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 131072
+       },
+       "max_completion_tokens": {
+        "maximum": 131072
+       },
+       "max_output_tokens": {
+        "maximum": 131072
+       }
+      }
+     },
+     {
+      "provider": "ionos",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "max_output_tokens",
+       "frequency_penalty",
+       "presence_penalty",
+       "stop",
+       "logit_bias",
+       "seed"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 8192
+       },
+       "max_completion_tokens": {
+        "maximum": 8192
+       },
+       "max_output_tokens": {
+        "maximum": 8192
+       }
+      }
+     },
+     {
+      "provider": "ollama",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "frequency_penalty",
+       "presence_penalty",
+       "stop",
+       "seed"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       }
+      }
+     },
+     {
+      "provider": "hyperfusion",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "max_output_tokens",
+       "frequency_penalty",
+       "presence_penalty",
+       "stop",
+       "seed"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 131072
+       },
+       "max_completion_tokens": {
+        "maximum": 131072
+       },
+       "max_output_tokens": {
+        "maximum": 131072
+       }
+      }
+     },
+     {
+      "provider": "sailresearch-asap",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       }
+      }
+     }
+    ]
+   },
+   "privacy": {
+    "zero_data_retention": "unknown",
+    "tee": "unknown",
+    "zdr_lanes_count": null,
+    "availability_verified": false,
+    "providers": [
+     {
+      "provider": "runware",
+      "explicit_selection_only": true,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "aster",
+      "explicit_selection_only": false,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "aster-fast",
+      "explicit_selection_only": false,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "tinfoil",
+      "explicit_selection_only": false,
+      "classification": "unknown",
+      "zdr_policy_eligible": true,
+      "attestation": {
+       "verification": "sdk-verified",
+       "verifier": "Tinfoil SDK (ATC + EHBP)",
+       "description": "The official Tinfoil SDK resolves the current verified enclave through ATC and uses attestation-backed EHBP transport."
+      }
+     },
+     {
+      "provider": "deepinfra",
+      "explicit_selection_only": false,
+      "classification": "retention_training_unknown",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "akash",
+      "explicit_selection_only": false,
+      "classification": "retention_training_unknown",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "venice",
+      "explicit_selection_only": true,
+      "classification": "retention_training_unknown",
+      "zdr_policy_eligible": false,
+      "attestation": null
+     },
+     {
+      "provider": "uomi",
+      "explicit_selection_only": false,
+      "classification": "retention_training_unknown",
+      "zdr_policy_eligible": false,
+      "attestation": null
+     },
+     {
+      "provider": "siliconflow",
+      "explicit_selection_only": false,
+      "classification": "retention_training_unknown",
+      "zdr_policy_eligible": false,
+      "attestation": null
+     },
+     {
+      "provider": "google",
+      "explicit_selection_only": false,
+      "classification": "no_training",
+      "zdr_policy_eligible": false,
+      "attestation": null
+     },
+     {
+      "provider": "baseten",
+      "explicit_selection_only": false,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "parasail",
+      "explicit_selection_only": false,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "sambanova",
+      "explicit_selection_only": false,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "groq",
+      "explicit_selection_only": false,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "crusoe",
+      "explicit_selection_only": false,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "cerebras",
+      "explicit_selection_only": false,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "coreweave",
+      "explicit_selection_only": false,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "primeintellect",
+      "explicit_selection_only": true,
+      "classification": "retention_training_unknown",
+      "zdr_policy_eligible": false,
+      "attestation": null
+     },
+     {
+      "provider": "scx",
+      "explicit_selection_only": true,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "ionos",
+      "explicit_selection_only": true,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "ollama",
+      "explicit_selection_only": true,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "hyperfusion",
+      "explicit_selection_only": true,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "sailresearch-asap",
+      "explicit_selection_only": true,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     }
+    ]
+   },
+   "subscription": {
+    "included": true,
+    "inputTokenMultiplier": 1,
+    "note": "Included in subscription"
+   }
+  },
+  {
+   "id": "minimax/minimax-m3:thinking",
+   "object": "model",
+   "created": 1780272000,
+   "owned_by": "minimax",
+   "name": "MiniMax M3 Thinking",
+   "description": "…",
+   "context_length": 512000,
+   "max_output_tokens": 80000,
+   "architecture": {
+    "modality": "text+image->text",
+    "input_modalities": [
+     "text",
+     "image"
+    ],
+    "output_modalities": [
+     "text"
+    ]
+   },
+   "capabilities": {
+    "vision": true,
+    "video_input": false,
+    "audio_input": false,
+    "reasoning": true,
+    "tool_calling": true,
+    "parallel_tool_calls": false,
+    "structured_output": true,
+    "pdf_upload": false,
+    "batch_api": true
+   },
+   "open_weights": true,
+   "supported_parameters": [
+    "include_reasoning",
+    "response_format",
+    "structured_outputs",
+    "thinking",
+    "tools"
+   ],
+   "supported_service_tiers": [],
+   "supported_batch_endpoints": [
+    "/v1/chat/completions"
+   ],
+   "pricing": {
+    "prompt": 0.3,
+    "completion": 1.2,
+    "cacheReadInputPer1kTokens": 6e-05,
+    "currency": "USD",
+    "unit": "per_million_tokens"
+   },
+   "cost_estimate": 0.00075,
+   "category": "More",
+   "retirement_date": null,
+   "successor": null,
+   "sampling_parameters": {
+    "status": "unknown",
+    "scope": "automatic_routes",
+    "providers": [
+     {
+      "provider": "parasail",
+      "status": "unknown"
+     },
+     {
+      "provider": "siliconflow",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "top_k",
+       "frequency_penalty",
+       "presence_penalty",
+       "stop",
+       "logit_bias",
+       "seed"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       }
+      }
+     },
+     {
+      "provider": "deepinfra",
+      "status": "unknown"
+     },
+     {
+      "provider": "venice",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "max_output_tokens",
+       "frequency_penalty",
+       "presence_penalty",
+       "stop",
+       "logit_bias",
+       "seed"
+      ],
+      "constraints": {
+       "max_tokens": {
+        "maximum": 131072
+       },
+       "max_completion_tokens": {
+        "maximum": 131072
+       },
+       "max_output_tokens": {
+        "maximum": 131072
+       }
+      }
+     },
+     {
+      "provider": "coreweave",
+      "status": "unknown"
+     },
+     {
+      "provider": "ollama",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "frequency_penalty",
+       "presence_penalty",
+       "stop",
+       "seed"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       }
+      }
+     },
+     {
+      "provider": "runanywhere",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "max_output_tokens",
+       "frequency_penalty",
+       "presence_penalty",
+       "stop",
+       "seed"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 131072
+       },
+       "max_completion_tokens": {
+        "maximum": 131072
+       },
+       "max_output_tokens": {
+        "maximum": 131072
+       }
+      }
+     },
+     {
+      "provider": "deepinfra-flex",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "max_output_tokens",
+       "top_k",
+       "frequency_penalty",
+       "presence_penalty",
+       "repetition_penalty",
+       "min_p",
+       "stop",
+       "seed"
+      ],
+      "constraints": {
+       "max_tokens": {
+        "maximum": 131072
+       },
+       "max_completion_tokens": {
+        "maximum": 131072
+       },
+       "max_output_tokens": {
+        "maximum": 131072
+       }
+      }
+     }
+    ]
+   },
+   "privacy": {
+    "zero_data_retention": "unknown",
+    "tee": "unknown",
+    "zdr_lanes_count": null,
+    "availability_verified": false,
+    "providers": [
+     {
+      "provider": "parasail",
+      "explicit_selection_only": false,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "siliconflow",
+      "explicit_selection_only": false,
+      "classification": "retention_training_unknown",
+      "zdr_policy_eligible": false,
+      "attestation": null
+     },
+     {
+      "provider": "deepinfra",
+      "explicit_selection_only": false,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "venice",
+      "explicit_selection_only": true,
+      "classification": "retention_training_unknown",
+      "zdr_policy_eligible": false,
+      "attestation": null
+     },
+     {
+      "provider": "coreweave",
+      "explicit_selection_only": false,
+      "classification": "no_training",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "ollama",
+      "explicit_selection_only": true,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "runanywhere",
+      "explicit_selection_only": true,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     },
+     {
+      "provider": "deepinfra-flex",
+      "explicit_selection_only": true,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     }
+    ]
+   },
+   "subscription": {
+    "included": true,
+    "inputTokenMultiplier": 1,
+    "note": "Included in subscription"
+   }
+  },
+  {
+   "id": "gemma-4-26b-a4b-it-musica",
+   "object": "model",
+   "created": 1785283200,
+   "owned_by": "google",
+   "name": "Gemma 4 26B A4B Musica",
+   "description": "…",
+   "context_length": 262144,
+   "max_output_tokens": 32768,
+   "architecture": {
+    "modality": "text+image->text",
+    "input_modalities": [
+     "text",
+     "image"
+    ],
+    "output_modalities": [
+     "text"
+    ]
+   },
+   "capabilities": {
+    "vision": true,
+    "video_input": false,
+    "audio_input": false,
+    "reasoning": true,
+    "tool_calling": true,
+    "parallel_tool_calls": false,
+    "structured_output": false,
+    "pdf_upload": false,
+    "batch_api": true
+   },
+   "open_weights": true,
+   "supported_parameters": [
+    "frequency_penalty",
+    "include_reasoning",
+    "logit_bias",
+    "max_completion_tokens",
+    "max_output_tokens",
+    "max_tokens",
+    "min_p",
+    "presence_penalty",
+    "repetition_penalty",
+    "seed",
+    "stop",
+    "temperature",
+    "tools",
+    "top_k",
+    "top_p"
+   ],
+   "supported_service_tiers": [
+    "flex"
+   ],
+   "supported_batch_endpoints": [
+    "/v1/chat/completions"
+   ],
+   "pricing": {
+    "prompt": 0.12,
+    "completion": 0.38,
+    "cacheReadInputPer1kTokens": 6e-05,
+    "currency": "USD",
+    "unit": "per_million_tokens"
+   },
+   "cost_estimate": 0.00038,
+   "category": "Roleplay/storytelling models",
+   "retirement_date": null,
+   "successor": null,
+   "sampling_parameters": {
+    "status": "declared",
+    "supported_parameters": [
+     "temperature",
+     "top_p",
+     "max_tokens",
+     "max_completion_tokens",
+     "max_output_tokens",
+     "top_k",
+     "frequency_penalty",
+     "presence_penalty",
+     "repetition_penalty",
+     "min_p",
+     "stop",
+     "logit_bias",
+     "seed"
+    ],
+    "constraints": {
+     "temperature": {
+      "minimum": 0,
+      "maximum": 2
+     }
+    },
+    "scope": "automatic_routes",
+    "providers": [
+     {
+      "provider": "aoru",
+      "status": "declared",
+      "supported_parameters": [
+       "temperature",
+       "top_p",
+       "max_tokens",
+       "max_completion_tokens",
+       "max_output_tokens",
+       "top_k",
+       "frequency_penalty",
+       "presence_penalty",
+       "repetition_penalty",
+       "min_p",
+       "stop",
+       "logit_bias",
+       "seed"
+      ],
+      "constraints": {
+       "temperature": {
+        "minimum": 0,
+        "maximum": 2
+       },
+       "max_tokens": {
+        "maximum": 32768
+       },
+       "max_completion_tokens": {
+        "maximum": 32768
+       },
+       "max_output_tokens": {
+        "maximum": 32768
+       }
+      }
+     }
+    ]
+   },
+   "privacy": {
+    "zero_data_retention": "unknown",
+    "tee": "unknown",
+    "zdr_lanes_count": null,
+    "availability_verified": false,
+    "providers": [
+     {
+      "provider": "aoru",
+      "explicit_selection_only": false,
+      "classification": "zdr",
+      "zdr_policy_eligible": true,
+      "attestation": null
+     }
+    ]
+   },
+   "subscription": {
+    "included": true,
+    "inputTokenMultiplier": 1,
+    "note": "Included in subscription"
+   }
+  },
+  {
+   "id": "TEE/kimi-k3",
+   "object": "model",
+   "created": 1785456000,
+   "owned_by": "moonshot",
+   "name": "Kimi K3 TEE",
+   "description": "…",
+   "context_length": 1048576,
+   "max_output_tokens": 65535,
+   "architecture": {
+    "modality": "text+image->text",
+    "input_modalities": [
+     "text",
+     "image"
+    ],
+    "output_modalities": [
+     "text"
+    ]
+   },
+   "capabilities": {
+    "vision": true,
+    "video_input": false,
+    "audio_input": false,
+    "reasoning": true,
+    "tool_calling": true,
+    "parallel_tool_calls": false,
+    "structured_output": true,
+    "pdf_upload": false,
+    "batch_api": false
+   },
+   "open_weights": true,
+   "reasoning_efforts": [
+    "low",
+    "high",
+    "max"
+   ],
+   "reasoning": {
+    "supported_efforts": [
+     "low",
+     "high",
+     "max"
+    ],
+    "toggleable": false
+   },
+   "supported_parameters": [
+    "include_reasoning",
+    "max_completion_tokens",
+    "max_output_tokens",
+    "max_tokens",
+    "min_p",
+    "min_tokens",
+    "reasoning",
+    "reasoning_effort",
+    "repetition_penalty",
+    "response_format",
+    "seed",
+    "stop",
+    "structured_outputs",
+    "tools",
+    "top_a",
+    "top_k"
+   ],
+   "supported_service_tiers": [],
+   "supported_batch_endpoints": [],
+   "pricing": {
+    "prompt": 1.85,
+    "completion": 9.5,
+    "cacheReadInputPer1kTokens": 0.000185,
+    "currency": "USD",
+    "unit": "per_million_tokens"
+   },
+   "cost_estimate": 0.015,
+   "icon_invert_dark": true,
+   "category": "Private/TEE",
+   "retirement_date": null,
+   "successor": null,
+   "sampling_parameters": {
+    "status": "declared",
+    "supported_parameters": [
+     "max_tokens",
+     "max_completion_tokens",
+     "max_output_tokens",
+     "top_k",
+     "repetition_penalty",
+     "min_p",
+     "top_a",
+     "stop",
+     "seed",
+     "min_tokens"
+    ],
+    "scope": "automatic_routes",
+    "providers": []
+   },
+   "privacy": {
+    "zero_data_retention": "unknown",
+    "tee": "unknown",
+    "zdr_lanes_count": null,
+    "availability_verified": false,
+    "providers": []
+   },
+   "subscription": {
+    "included": false,
+    "inputTokenMultiplier": 1,
+    "note": "Not included in subscription"
+   },
+   "available": false,
+   "status": "paused",
+   "unavailable_reason": "tee_verification"
+  },
+  {
+   "id": "fastgpt",
+   "object": "model",
+   "created": 1766448000,
+   "owned_by": "kagi",
+   "name": "Web Answer",
+   "description": "…",
+   "context_length": null,
+   "max_output_tokens": 32768,
+   "architecture": {
+    "modality": "text->text",
+    "input_modalities": [
+     "text"
+    ],
+    "output_modalities": [
+     "text"
+    ]
+   },
+   "capabilities": {
+    "vision": false,
+    "video_input": false,
+    "audio_input": false,
+    "reasoning": false,
+    "tool_calling": false,
+    "parallel_tool_calls": false,
+    "structured_output": false,
+    "pdf_upload": false,
+    "batch_api": false
+   },
+   "supported_parameters": [],
+   "supported_service_tiers": [],
+   "supported_batch_endpoints": [],
+   "pricing": {
+    "currency": "USD",
+    "unit": "per_million_tokens",
+    "note": "per_request",
+    "request": 0.015,
+    "cached_request": 0
+   },
+   "cost_estimate": 0.015,
+   "category": "More",
+   "retirement_date": null,
+   "successor": null,
+   "sampling_parameters": {
+    "status": "declared",
+    "supported_parameters": [],
+    "scope": "automatic_routes"
+   },
+   "privacy": {
+    "zero_data_retention": "unknown",
+    "tee": "unknown",
+    "zdr_lanes_count": null,
+    "availability_verified": false,
+    "providers": []
+   },
+   "subscription": {
+    "included": false,
+    "inputTokenMultiplier": 1,
+    "note": "Not included in subscription"
+   }
+  },
+  {
+   "id": "xtools-at/deepseek-v4-pro-qwen3.5-9b-uncensored-heretic",
+   "object": "model",
+   "created": 1794009600,
+   "owned_by": "qwen",
+   "name": "DeepSeek V4 Pro Qwen3.5 9B Uncensored Heretic",
+   "description": "…",
+   "context_length": 32768,
+   "max_output_tokens": 8192,
+   "architecture": {
+    "modality": "text->text",
+    "input_modalities": [
+     "text"
+    ],
+    "output_modalities": [
+     "text"
+    ]
+   },
+   "capabilities": {
+    "vision": false,
+    "video_input": false,
+    "audio_input": false,
+    "reasoning": false,
+    "tool_calling": false,
+    "parallel_tool_calls": false,
+    "structured_output": false,
+    "pdf_upload": false,
+    "batch_api": true
+   },
+   "open_weights": true,
+   "supported_parameters": [
+    "max_tokens",
+    "stop",
+    "temperature",
+    "top_p"
+   ],
+   "supported_service_tiers": [],
+   "supported_batch_endpoints": [
+    "/v1/chat/completions"
+   ],
+   "pricing": {
+    "prompt": 0.28,
+    "completion": 0.28,
+    "cacheReadInputPer1kTokens": 0.00014,
+    "currency": "USD",
+    "unit": "per_million_tokens"
+   },
+   "cost_estimate": 0.00028,
+   "category": "Uncensored",
+   "retirement_date": null,
+   "successor": null,
+   "sampling_parameters": {
+    "status": "declared",
+    "supported_parameters": [
+     "temperature",
+     "top_p",
+     "max_tokens",
+     "stop"
+    ],
+    "constraints": {
+     "temperature": {
+      "minimum": 0,
+      "maximum": 2
+     },
+     "max_tokens": {
+      "maximum": 32768
+     }
+    },
+    "scope": "automatic_routes"
+   },
+   "privacy": {
+    "zero_data_retention": "unknown",
+    "tee": "unknown",
+    "zdr_lanes_count": null,
+    "availability_verified": false,
+    "providers": []
+   },
+   "subscription": {
+    "included": false,
+    "inputTokenMultiplier": 1,
+    "note": "Not included in subscription"
+   }
+  }
+ ]
+}

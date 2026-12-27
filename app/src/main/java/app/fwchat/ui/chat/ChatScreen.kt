@@ -105,6 +105,7 @@ import app.fwchat.AppContainer
 import app.fwchat.ui.common.GenParamsSheet
 import app.fwchat.domain.costDescription
 import app.fwchat.domain.Provider
+import app.fwchat.domain.shortModelName
 import app.fwchat.ui.common.CostBadge
 import app.fwchat.ui.common.ModelPickerSheet
 import app.fwchat.ui.common.PromptPickerSheet
@@ -461,6 +462,7 @@ fun ChatScreen(
             params = ui.params,
             onChange = vm::setParams,
             modelId = ui.modelId,
+            reasoningEfforts = ui.modelInfo?.reasoningEfforts,
             onDismiss = {
                 vm.flushParams()
                 showParams = false
@@ -539,8 +541,8 @@ private fun ChatPills(ui: ChatUiState, onModel: () -> Unit, onPrompt: () -> Unit
     ) {
         val modelLabel = when {
             ui.modelId == null -> "Choisir un modèle"
-            !ui.modelAvailable -> "${ui.modelId.substringAfterLast('/')} · indisponible"
-            else -> ui.modelId.substringAfterLast('/')
+            !ui.modelAvailable -> "${shortModelName(ui.modelId)} · indisponible"
+            else -> shortModelName(ui.modelId)
         }
         val modelProvider = ui.modelId?.let { Provider.fromModelId(it) }
         val foreignProvider = modelProvider?.takeIf { it != ui.activeProvider }
@@ -549,12 +551,16 @@ private fun ChatPills(ui: ChatUiState, onModel: () -> Unit, onPrompt: () -> Unit
             label = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(modelLabel, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (ui.modelId != null && ui.modelAvailable && modelProvider == Provider.FIREWORKS) {
+                    if (ui.modelId != null && ui.modelAvailable && modelProvider != Provider.FEATHERLESS) {
                         Spacer(Modifier.width(4.dp))
-                        CostBadge(ui.modelId, fontSize = 10.sp)
+                        if (ui.modelInfo != null) {
+                            CostBadge(ui.modelInfo, fontSize = 10.sp)
+                        } else {
+                            CostBadge(ui.modelId, fontSize = 10.sp)
+                        }
                     }
                     if (foreignProvider != null) {
-                        // Modèle de l'autre fournisseur que le mode actif: petite marque discrète.
+                        // Modèle d'un autre fournisseur que le mode actif: petite marque discrète.
                         Spacer(Modifier.width(6.dp))
                         Text(
                             foreignProvider.label,
@@ -573,7 +579,7 @@ private fun ChatPills(ui: ChatUiState, onModel: () -> Unit, onPrompt: () -> Unit
             modifier = Modifier.weight(1f, fill = false).semantics {
                 contentDescription = "Modèle : $modelLabel." +
                     (foreignProvider?.let { " Fournisseur ${it.label}." } ?: "") +
-                    (ui.modelId?.takeIf { modelProvider == Provider.FIREWORKS }?.let { costDescription(it) }?.let { " $it." } ?: "") +
+                    ((ui.modelInfo?.let { costDescription(it) } ?: ui.modelId?.let { costDescription(it) })?.let { " $it." } ?: "") +
                     " Appuyer pour changer."
             },
         )

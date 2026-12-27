@@ -3,11 +3,14 @@ package app.fwchat.data.net
 import app.fwchat.data.DataJson
 import app.fwchat.domain.FireworksException
 import app.fwchat.domain.ModelInfo
+import app.fwchat.domain.ModelPrice
 import app.fwchat.domain.ModelRepository
 import app.fwchat.domain.PlanInfo
 import app.fwchat.domain.Provider
 import app.fwchat.domain.ProviderApis
 import app.fwchat.domain.SettingsRepository
+import app.fwchat.domain.SubscriptionInfo
+import app.fwchat.domain.shortModelName
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -86,7 +89,7 @@ class FileModelCache(private val file: File) : ModelCache {
 }
 
 /**
- * Cache COMPACT (~0,5 Mo pour ~7 500 modèles) pour Featherless: clés d'un caractère, valeurs par défaut omises,
+ * Cache COMPACT (~0,5 Mo pour ~7 500 modèles) pour Featherless et NanoGPT: clés d'un caractère, valeurs par défaut omises,
  * pas de nom d'affichage (dérivé de l'id). Fichier distinct du cache Fireworks.
  */
 class CompactModelCache(private val file: File) : ModelCache {
@@ -106,6 +109,15 @@ class CompactModelCache(private val file: File) : ModelCache {
         val v: Boolean = false,
         /** Outils. */
         val t: Boolean = false,
+        // NanoGPT uniquement (omis pour Featherless).
+        /** Nom d'affichage, s'il diffère du nom court. */
+        val n: String? = null,
+        /** Niveaux de raisonnement (absent = inconnu). */
+        val e: List<String>? = null,
+        /** Couvert par l'abonnement. */
+        val s: Boolean = false,
+        /** Prix USD / 1M tokens: entrée, sortie, entrée en cache. */
+        val d: List<Double>? = null,
     )
 
     @Serializable
@@ -119,13 +131,16 @@ class CompactModelCache(private val file: File) : ModelCache {
             json.decodeFromString(Payload.serializer(), file.readText()).m.map {
                 ModelInfo(
                     id = it.i,
-                    displayName = it.i.substringAfterLast('/'),
+                    displayName = it.n ?: shortModelName(it.i),
                     contextLength = it.c,
                     supportsImageInput = it.v,
                     supportsTools = it.t,
                     gated = it.g,
                     availableOnPlan = when (it.p) { 1 -> true; 0 -> false; else -> null },
                     concurrencyCost = it.k.takeIf { k -> k > 0 },
+                    price = it.d?.takeIf { d -> d.size == 3 }?.let { d -> ModelPrice(d[0], d[1], d[2]) },
+                    reasoningEfforts = it.e,
+                    inSubscription = it.s,
                 )
             }
         } catch (e: Exception) {
@@ -144,6 +159,9 @@ class CompactModelCache(private val file: File) : ModelCache {
                     i = it.id, c = it.contextLength, k = it.concurrencyCost ?: 0, g = it.gated,
                     p = when (it.availableOnPlan) { true -> 1; false -> 0; null -> -1 },
                     v = it.supportsImageInput, t = it.supportsTools,
+                    n = it.displayName.takeIf { n -> it.provider == Provider.NANOGPT && n != it.shortId },
+                    e = it.reasoningEfforts, s = it.inSubscription,
+                    d = it.price?.let { p -> listOf(p.inputPerM, p.outputPerM, p.cachedInputPerM) },
                 )
             },
         )
@@ -193,16 +211,41 @@ class FilePlanCache(private val file: File) : PlanCache {
 
 /**
  * Tri d'affichage. Fireworks: par nom. Featherless: disponibles sur le plan d'abord (puis inconnu, puis hors plan),
- * puis par id. Coûteux sur ~7 500 entrées: à appeler hors du thread principal.
+ * puis par id. NanoGPT: inclus dans l'abonnement d'abord, hors abonnement en dernier, puis par nom. Coûteux sur ~7 500 entrées: à appeler hors du thread principal.
  */
 internal fun sortModels(provider: Provider, list: List<ModelInfo>): List<ModelInfo> = when (provider) {
     Provider.FIREWORKS -> list.sortedWith(compareBy({ it.displayName.lowercase() }, { it.id }))
+    Provider.NANOGPT -> list.sortedWith(
+        compareBy<ModelInfo> { planRank(it.availableOnPlan) }.thenBy { it.shortId.lowercase() }.thenBy { it.id },
+    )
     Provider.FEATHERLESS -> {
         val keys = HashMap<String, String>(list.size * 2)
         list.sortedWith(
             compareBy<ModelInfo> { planRank(it.availableOnPlan) }
                 .thenBy { keys.getOrPut(it.id) { it.id.lowercase() } }
                 .thenBy { it.id },
+        )
+    }
+}
+
+/**
+ * NanoGPT: marque les modèles inclus dans l'abonnement ACTIF (true) et ceux que la clé ne pourra pas utiliser (false:
+ * hors abonnement et paiement à l'usage interdit). Compte illisible ([sub] null): on garde ce que disait [previous].
+ */
+internal fun applySubscription(
+    list: List<ModelInfo>,
+    sub: SubscriptionInfo?,
+    previous: List<ModelInfo> = emptyList(),
+): List<ModelInfo> {
+    val active = sub?.active ?: previous.any { it.availableOnPlan == true }
+    val paidForbidden = if (sub != null) sub.paidUsageAllowed == false else previous.any { it.availableOnPlan == false }
+    return list.map {
+        it.copy(
+            availableOnPlan = when {
+                it.inSubscription && active -> true
+                !it.inSubscription && paidForbidden -> false
+                else -> null
+            },
         )
     }
 }
@@ -288,7 +331,28 @@ class ModelRepositoryImpl(
                         // Plan indisponible: la liste reste utilisable.
                     }
                 }
-                val list = withContext(Dispatchers.Default) { sortModels(target, api.listModels(key)) }
+                val account = if (target == Provider.NANOGPT) {
+                    // Liste publique aussi: c'est la lecture du compte qui valide la clé.
+                    try {
+                        api.account(key)
+                    } catch (e: FireworksException.Unauthorized) {
+                        throw e
+                    } catch (e: FireworksException.KeyThrottled) {
+                        throw e
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        null // Compte indisponible: la liste reste utilisable.
+                    }
+                } else null
+                val previous = if (target == Provider.NANOGPT) modelsFor(target).first() else emptyList()
+                val list = withContext(Dispatchers.Default) {
+                    val fresh = api.listModels(key)
+                    sortModels(
+                        target,
+                        if (target == Provider.NANOGPT) applySubscription(fresh, account?.subscription, previous) else fresh,
+                    )
+                }
                 states.getValue(target).value = list
                 refreshedAt[target] = clock()
                 try {

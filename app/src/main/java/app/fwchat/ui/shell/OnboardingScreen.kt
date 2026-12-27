@@ -100,7 +100,7 @@ fun OnboardingScreen(
                     Bullet(stringResource(R.string.onboarding_point_account))
                 }
                 Text(
-                    text = "Choisis ton fournisseur. Tu pourras en ajouter un second plus tard dans les Réglages.",
+                    text = "Choisis ton fournisseur. Tu pourras en ajouter d'autres plus tard dans les Réglages.",
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -198,6 +198,7 @@ internal fun providerSiteUrl(provider: Provider): String = "https://" + provider
 internal fun providerSiteName(provider: Provider): String = when (provider) {
     Provider.FIREWORKS -> "fireworks.ai"
     Provider.FEATHERLESS -> "featherless.ai"
+    Provider.NANOGPT -> "nano-gpt.com"
 }
 
 /** Texte d'aide adapté au fournisseur choisi. */
@@ -206,6 +207,8 @@ internal fun onboardingHelp(provider: Provider): String = when (provider) {
         "Crée une clé sur fireworks.ai (section Clés API de ton compte), puis colle-la ci-dessous. Facturation à l'usage."
     Provider.FEATHERLESS ->
         "Crée une clé sur featherless.ai (section API Keys de ton compte), puis colle-la ci-dessous. Abonnement forfaitaire."
+    Provider.NANOGPT ->
+        "Crée une clé sur nano-gpt.com (section API de ton compte), puis colle-la ci-dessous. Abonnement ou paiement à l'usage."
 }
 
 /** Puce de réassurance: coche + texte court. */

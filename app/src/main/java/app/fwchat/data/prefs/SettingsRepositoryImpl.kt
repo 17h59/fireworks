@@ -62,7 +62,7 @@ class SettingsRepositoryImpl(
 
     /**
      * À appeler au démarrage: si le drapeau « a une clé » d'un fournisseur est vrai alors qu'aucune clé n'est lisible
-     * (blob illisible ou absent), le remet à faux; le fournisseur actif bascule sur l'autre s'il en a une, sinon l'app
+     * (blob illisible ou absent), le remet à faux; le fournisseur actif bascule sur un autre qui en a une, sinon l'app
      * retombe sur l'onboarding au lieu de boucler sur des erreurs 401. Une erreur transitoire (E/S, Keystore
      * indisponible) ne change rien.
      */
@@ -164,11 +164,13 @@ class SettingsRepositoryImpl(
         fun hasKeyKey(p: Provider) = when (p) {
             Provider.FIREWORKS -> booleanPreferencesKey("has_api_key")
             Provider.FEATHERLESS -> booleanPreferencesKey("has_api_key_featherless")
+            Provider.NANOGPT -> booleanPreferencesKey("has_api_key_nanogpt")
         }
 
         fun defaultModelKey(p: Provider) = when (p) {
             Provider.FIREWORKS -> stringPreferencesKey("default_model_id")
             Provider.FEATHERLESS -> stringPreferencesKey("default_model_id_featherless")
+            Provider.NANOGPT -> stringPreferencesKey("default_model_id_nanogpt")
         }
 
         fun parseProvider(name: String): Provider? = Provider.entries.firstOrNull { it.name == name }

@@ -65,16 +65,27 @@ data class ModelInfo(
     val supportsTools: Boolean,
     /** Featherless: modèle HuggingFace verrouillé (compte HF à connecter sur featherless.ai). */
     val gated: Boolean = false,
-    /** Featherless: null = inconnu (pas de clé lors du chargement). */
+    /**
+     * Featherless: null = inconnu (pas de clé lors du chargement). NanoGPT: true = inclus dans l'abonnement actif,
+     * false = refusé (hors abonnement, et la clé n'a pas le droit de payer à l'usage), null = inconnu ou à l'usage.
+     */
     val availableOnPlan: Boolean? = null,
     /** Featherless: coût de concurrence (le plan offre N unités simultanées). */
     val concurrencyCost: Int? = null,
+    /** Prix annoncé par l'API du fournisseur (NanoGPT). null = non fourni: voir [ModelPricing] pour Fireworks. */
+    val price: ModelPrice? = null,
+    /** NanoGPT: niveaux de raisonnement acceptés. Vide = aucun réglage, null = inconnu. */
+    val reasoningEfforts: List<String>? = null,
+    /** NanoGPT: modèle couvert par l'abonnement (que l'utilisateur en ait un ou non). */
+    val inSubscription: Boolean = false,
 ) {
     val provider: Provider get() = Provider.fromModelId(id)
     val family: PromptFamily get() = PromptFamily.fromModelId(id)
-    val shortId: String get() = id.substringAfterLast('/')
+    val shortId: String get() = shortModelName(id)
+    /** NanoGPT: utilisable sans frais avec l'abonnement actif de l'utilisateur. */
+    val includedInPlan: Boolean get() = provider == Provider.NANOGPT && availableOnPlan == true
     /** Clé de recherche en minuscules, calculée une fois (recherche rapide sur ~7 500 modèles). */
-    val searchKey: String by lazy(LazyThreadSafetyMode.PUBLICATION) { (id + " " + displayName).lowercase() }
+    val searchKey: String by lazy(LazyThreadSafetyMode.PUBLICATION) { (apiModelId(id) + " " + displayName).lowercase() }
 }
 
 /** Contexte utilisable: borné par le plan quand il est connu. 0 = inconnu. */

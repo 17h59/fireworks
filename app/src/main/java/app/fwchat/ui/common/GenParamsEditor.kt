@@ -62,6 +62,8 @@ fun GenParamsEditor(
     onChange: (GenParams) -> Unit,
     modelId: String?,
     modifier: Modifier = Modifier,
+    /** Niveaux acceptés par le modèle (NanoGPT), null = inconnus. */
+    reasoningEfforts: List<String>? = null,
 ) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Text(
@@ -92,7 +94,7 @@ fun GenParamsEditor(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Raisonnement", style = MaterialTheme.typography.titleMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (option in GenParamsLogic.reasoningOptions(modelId)) {
+                for (option in GenParamsLogic.reasoningOptions(modelId, reasoningEfforts)) {
                     FilterChip(
                         selected = params.reasoningEffort == option,
                         onClick = { onChange(params.copy(reasoningEffort = option)) },
@@ -100,14 +102,15 @@ fun GenParamsEditor(
                     )
                 }
             }
-            if (GenParamsLogic.noReasoningIgnored(params, modelId)) {
+            if (GenParamsLogic.noReasoningIgnored(params, modelId, reasoningEfforts)) {
                 Text(
                     "« Aucun » : ignoré pour ce modèle.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            GenParamsLogic.featherlessReasoningHint(modelId)?.let { hint ->
+            (GenParamsLogic.featherlessReasoningHint(modelId)
+                ?: GenParamsLogic.nanoGptReasoningHint(params, modelId, reasoningEfforts))?.let { hint ->
                 Text(
                     hint,
                     style = MaterialTheme.typography.bodySmall,
@@ -199,6 +202,8 @@ fun GenParamsSheet(
     onChange: (GenParams) -> Unit,
     modelId: String?,
     onDismiss: () -> Unit,
+    /** Niveaux de raisonnement acceptés par le modèle (NanoGPT), null = inconnus. */
+    reasoningEfforts: List<String>? = null,
     /** Sous-titre sous le titre de la feuille (null = aucun). */
     subtitle: String? = "Appliqué à toutes tes conversations",
 ) {
@@ -225,7 +230,7 @@ fun GenParamsSheet(
                     )
                 }
             }
-            GenParamsEditor(params = params, onChange = onChange, modelId = modelId)
+            GenParamsEditor(params = params, onChange = onChange, modelId = modelId, reasoningEfforts = reasoningEfforts)
         }
     }
 }

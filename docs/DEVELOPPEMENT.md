@@ -19,7 +19,7 @@ secret requis, et chaque build s'installe par-dessus le précédent.
 
 ## Tests
 
-~400 tests, sans émulateur : logique pure (JVM), dépôt Room et UI Compose via Robolectric (rendu natif pour les
+~530 tests, sans émulateur : logique pure (JVM), dépôt Room et UI Compose via Robolectric (rendu natif pour les
 tests de dessin), API et moteur via MockWebServer. Les tests **live** contre l'API Fireworks sont ignorés sans clé :
 
 ```bash
@@ -30,6 +30,12 @@ Même principe pour Featherless (les tests live sont ignorés sans `FL_API_KEY`)
 
 ```bash
 FL_API_KEY=xxx ./gradlew testDebugUnitTest --tests '*LiveFeatherlessTest'
+```
+
+Et pour NanoGPT (`NANOGPT_BASE_URL` change l'hôte si besoin) :
+
+```bash
+NANOGPT_API_KEY=xxx ./gradlew testDebugUnitTest --tests '*LiveNanoGptTest'
 ```
 
 Ne mets **jamais** de clé dans le dépôt, les tests ou les logs.

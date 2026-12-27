@@ -80,8 +80,11 @@ class ModelRepositoryImplTest {
         val repo = mkRepo(api, FakeSettings(), InMemoryModelCache(listOf(m("old", "Old"))))
         val collected = mutableListOf<List<String>>()
         val job = launch(UnconfinedTestDispatcher(testScheduler)) {
-            repo.models.take(2).toList().forEach { collected += it.map { x -> x.displayName } }
+            repo.models.take(2).collect { collected += it.map { x -> x.displayName } }
         }
+        // Le cache est lu sur un vrai thread: attendre sa premiere emission, sinon refresh() peut la devancer.
+        repo.models.first()
+        while (collected.isEmpty()) kotlinx.coroutines.yield()
         repo.refresh()
         job.join()
         assertEquals(listOf(listOf("Old"), listOf("A")), collected)

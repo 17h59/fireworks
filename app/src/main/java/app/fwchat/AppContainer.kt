@@ -6,6 +6,7 @@ import androidx.core.content.ContextCompat
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import app.fwchat.data.db.AppDatabase
 import app.fwchat.data.db.build
+import app.fwchat.data.net.AccountRepositoryImpl
 import app.fwchat.data.net.BillingRepositoryImpl
 import app.fwchat.data.net.ChatEngineImpl
 import app.fwchat.data.net.FileBillingStore
@@ -15,10 +16,12 @@ import app.fwchat.data.net.FileModelCache
 import app.fwchat.data.net.FilePlanCache
 import app.fwchat.data.net.FireworksApiImpl
 import app.fwchat.data.net.ModelRepositoryImpl
+import app.fwchat.data.net.NanoGptApiImpl
 import app.fwchat.data.prefs.KeystoreSecretStore
 import app.fwchat.data.prefs.SettingsRepositoryImpl
 import app.fwchat.data.repo.ChatRepositoryImpl
 import app.fwchat.data.repo.SystemPromptRepositoryImpl
+import app.fwchat.domain.AccountRepository
 import app.fwchat.domain.BillingRepository
 import app.fwchat.domain.ChatEngine
 import app.fwchat.domain.ChatRepository
@@ -67,6 +70,7 @@ class AppContainer(context: Context) {
         mapOf(
             Provider.FIREWORKS to FireworksApiImpl(httpClient, baseUrl = "https://api.fireworks.ai"),
             Provider.FEATHERLESS to FeatherlessApiImpl(httpClient, baseUrl = "https://api.featherless.ai"),
+            Provider.NANOGPT to NanoGptApiImpl(httpClient),
         ),
     )
 
@@ -87,6 +91,9 @@ class AppContainer(context: Context) {
             Provider.FEATHERLESS to KeystoreSecretStore(
                 File(filesDir, "secrets/api_key_featherless.bin"), alias = "fwchat_api_key_featherless_v1",
             ),
+            Provider.NANOGPT to KeystoreSecretStore(
+                File(filesDir, "secrets/api_key_nanogpt.bin"), alias = "fwchat_api_key_nanogpt_v1",
+            ),
         ),
     )
     val settings: SettingsRepository = settingsImpl
@@ -96,6 +103,7 @@ class AppContainer(context: Context) {
         caches = mapOf(
             Provider.FIREWORKS to FileModelCache(File(filesDir, "models_cache.json")),
             Provider.FEATHERLESS to CompactModelCache(File(filesDir, "models_cache_featherless.json")),
+            Provider.NANOGPT to CompactModelCache(File(filesDir, "models_cache_nanogpt.json")),
         ),
         planCache = FilePlanCache(File(filesDir, "featherless_plan.json")),
     )
@@ -106,6 +114,9 @@ class AppContainer(context: Context) {
         settings = settings,
         store = FileBillingStore(File(filesDir, "billing_cache.json")),
     )
+
+    /** Solde et abonnement NanoGPT (affichés uniquement dans les Réglages). */
+    val nanoGptAccount: AccountRepository = AccountRepositoryImpl(apis[Provider.NANOGPT], settings)
 
     /**
      * Terminé quand `recoverInterrupted()` a fini (succès ou échec): le moteur l'attend avant toute génération,
@@ -204,27 +215,29 @@ class AppContainer(context: Context) {
 
     /**
      * À chaque fin de génération (un chat quitte l'ensemble), relit les dépenses après ~2 s (le serveur met un
-     * instant à comptabiliser), au plus une fois toutes les 5 s. Ne bloque jamais l'UI.
+     * instant à comptabiliser), au plus une fois toutes les 5 s par fournisseur (Fireworks et NanoGPT). Ne bloque jamais l'UI.
      */
     private fun refreshBillingAfterGenerations() {
         appScope.launch {
             var previous = emptySet<String>()
-            var lastRefreshAt = 0L
+            val lastRefreshAt = java.util.concurrent.ConcurrentHashMap<Provider, Long>()
             engine.generatingChats.collect { current ->
                 val finishedIds = previous - current
                 previous = current
                 if (finishedIds.isNotEmpty()) {
                     launch {
                         delay(BILLING_REFRESH_DELAY_MS)
-                        val now = System.currentTimeMillis()
-                        if (now - lastRefreshAt < BILLING_MIN_INTERVAL_MS) return@launch
-                        lastRefreshAt = now
                         try {
-                            // La facturation n'existe que chez Fireworks: ignorée si les chats terminés sont Featherless.
-                            val fireworksFinished = finishedIds.any { id ->
-                                chats.getChat(id)?.modelId?.let { Provider.fromModelId(it) == Provider.FIREWORKS } == true
+                            // Dépenses Fireworks, compte NanoGPT; rien à relire pour Featherless (forfait).
+                            val finished = finishedIds
+                                .mapNotNull { id -> chats.getChat(id)?.modelId?.let(Provider::fromModelId) }.toSet()
+                            for (provider in finished - Provider.FEATHERLESS) {
+                                val now = System.currentTimeMillis()
+                                if (now - (lastRefreshAt[provider] ?: 0L) < BILLING_MIN_INTERVAL_MS) continue
+                                if (settings.apiKey(provider).isNullOrBlank()) continue
+                                lastRefreshAt[provider] = now
+                                if (provider == Provider.NANOGPT) nanoGptAccount.refresh() else billing.refresh()
                             }
-                            if (fireworksFinished && !settings.apiKey(Provider.FIREWORKS).isNullOrBlank()) billing.refresh()
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {

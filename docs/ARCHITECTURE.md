@@ -44,13 +44,20 @@ observés par les ViewModels ; la génération vit dans un scope applicatif (`Ch
 - Modèles serverless connus à ce jour : deepseek-v4p1-flash, ember-1, glm-5p2, glm-5p3, glm-5p3-flash, gpt-oss-120b, inkling, kimi-k3, minimax-m3, nemotron-3-ultra-nvfp4, nemotron-lightning-3p5-30b-a3b, qwen3p8-2p4t-a95b, qwen3p8-max. Un prompt système est respecté par tous (testé).
 - **Jamais de clé API dans le dépôt, les tests ou les logs.** Pour les tests live, lire `FW_API_KEY` dans l'environnement.
 
-## Fournisseurs (Fireworks et Featherless)
+## Fournisseurs (Fireworks, Featherless, NanoGPT)
 
-- `Provider { FIREWORKS, FEATHERLESS }` ; le fournisseur d'un chat se **déduit de son modelId** (`accounts/…` = Fireworks, sinon Featherless/HuggingFace), sans migration Room. Le moteur utilise la clé et l'API du fournisseur du modèle du chat, quel que soit le mode actif.
-- `ChatApi` (`listModels`, `streamChat`, `plan`) implémenté par `FireworksApiImpl` et `FeatherlessApiImpl` (socle SSE commun `OpenAiCompatClient`) ; `ProviderApis` route Provider -> API.
-- Réglages : `activeProvider`, clé par fournisseur (`secrets/api_key.bin` = Fireworks, `secrets/api_key_featherless.bin`), modèle par défaut par fournisseur ; prompt système et paramètres de génération globaux. `hasApiKey` = au moins une clé ; si le fournisseur actif perd sa clé, bascule sur l'autre.
+- `Provider { FIREWORKS, FEATHERLESS, NANOGPT }` ; le fournisseur d'un chat se **déduit de son modelId** (`accounts/…` = Fireworks, `nanogpt:…` = NanoGPT, sinon Featherless/HuggingFace), sans migration Room. Le moteur utilise la clé et l'API du fournisseur du modèle du chat, quel que soit le mode actif.
+- Le préfixe `nanogpt:` est **interne** : les ids NanoGPT (« org/nom ») ressemblent à ceux de Featherless. `apiModelId()` le retire pour la requête, `shortModelName()` pour l'affichage.
+- `ChatApi` (`listModels`, `streamChat`, `plan`, `account`) implémenté par `FireworksApiImpl`, `FeatherlessApiImpl` et `NanoGptApiImpl` (socle SSE commun `OpenAiCompatClient`) ; `ProviderApis` route Provider -> API.
+- Réglages : `activeProvider`, clé par fournisseur (`secrets/api_key.bin` = Fireworks, `secrets/api_key_featherless.bin`, `secrets/api_key_nanogpt.bin`), modèle par défaut par fournisseur ; prompt système et paramètres de génération globaux. `hasApiKey` = au moins une clé ; si le fournisseur actif perd sa clé, bascule sur un autre qui en a une.
 - Featherless : `https://api.featherless.ai/v1`, liste `GET /v1/models?status=active&conversational=true&per_page=1000&page=N` (~7 500 modèles, décodage en flux, cache compact `models_cache_featherless.json`), `GET /v1/plan` (contexte effectif = min(modèle, plan)). `reasoning_effort` est ignoré par Featherless : « Aucun » devient `chat_template_kwargs`. 429 = limite de concurrence.
-- `ModelRepository.models` = liste du fournisseur actif ; `modelsFor(p)`, `refresh(p)`, `refreshIfStale(p)`, `plan`/`refreshPlan()`. Coûts (`$`) et facturation : Fireworks seulement.
+- `ModelRepository.models` = liste du fournisseur actif ; `modelsFor(p)`, `refresh(p)`, `refreshIfStale(p)`, `plan`/`refreshPlan()`. Facturation (`BillingRepository`) : Fireworks seulement.
+- NanoGPT : `https://api.nano-gpt.com/api` (hôte API direct ; `nano-gpt.com` peut répondre par une page anti-robot).
+  - Liste publique `GET /v1/models?detailed=true` : prix, `reasoning_efforts` et `subscription.included` par modèle. La clé est donc validée par `POST /check-balance`.
+  - `GET /subscription/v1/usage` : quota de tokens et `routing.paidSpendPolicyAllowsBalance`. Une clé « abonnement seul » reçoit un 429 `api_key_subscription_only` sur un modèle non inclus : `ModelInfo.availableOnPlan` le signale à l'avance (`applySubscription`).
+  - Raisonnement : un niveau non accepté donne un 400, donc `ReasoningEffortMapping` envoie le plus proche accepté, et rien si « Aucun » n'est pas proposé.
+  - Erreurs : un 429 avec `failure.retryable: false` n'est jamais relancé ; une erreur en plein flux arrive avec un choix `finish_reason: "error"`.
+  - `AccountRepository` (solde + abonnement) : en mémoire, relu à l'ouverture des Réglages et après chaque réponse NanoGPT.
 
 ## UX (cibles)
 
@@ -77,7 +84,7 @@ observés par les ViewModels ; la génération vit dans un scope applicatif (`Ch
 
 ## Coûts (`BillingRepository`, `ModelPricing`)
 
-- Aucune API de prix : table codée en dur et datée (`domain/ModelPricing.kt`), paliers `$`–`$$$$`.
+- Fireworks n'a aucune API de prix : table codée en dur et datée (`domain/ModelPricing.kt`), paliers `$`–`$$$$`. NanoGPT : prix de son API, mêmes paliers.
 - Dépenses du mois : `GET /v1/accounts` (id du compte, l'e-mail n'est jamais conservé) puis
   `GET /v1/{compte}/quotas/monthly-spend-usd` (`usage`). Le crédit n'est pas exposé par l'API : estimation =
   solde saisi par l'utilisateur − dépenses depuis la saisie (`billing/summary` si le mois a changé).

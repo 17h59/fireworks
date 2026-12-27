@@ -690,6 +690,25 @@ class ChatEngineImplTest {
     }
 
     @Test
+    fun nanoGptSendsOnlyAnEffortTheModelAccepts() = runTest {
+        val nano = FakeChatApi(Provider.NANOGPT).apply { handler = { script(*nominal) } }
+        val known = app.fwchat.domain.ModelInfo("nanogpt:a/b", "b", 0, false, false, reasoningEfforts = listOf("low", "xhigh"))
+        val chats = FakeChatRepository()
+        val settings = FakeSettings().apply { setApiKey(Provider.NANOGPT, "nk") }
+        val models = object : app.fwchat.domain.ModelRepository by FakeModelRepository() {
+            override fun modelsFor(provider: Provider) = kotlinx.coroutines.flow.flowOf(listOf(known))
+        }
+        val engine = ChatEngineImpl(chats, models, settings, ProviderApis(mapOf(Provider.NANOGPT to nano)), this)
+        for (effort in listOf(ReasoningEffort.MAX, ReasoningEffort.NONE)) {
+            settings.setDefaultParams(GenParams(reasoningEffort = effort))
+            engine.send(chats.addChat(modelId = "nanogpt:a/b"), "x")
+            advanceUntilIdle()
+        }
+        assertEquals(listOf("xhigh", null), nano.requests.map { it.reasoningEffort })
+        assertEquals(listOf("nk", "nk"), nano.keys)
+    }
+
+    @Test
     fun modelNotFoundOnFeatherlessRefreshesFeatherlessList() = runTest {
         val e = env()
         e.settings.setApiKey(Provider.FEATHERLESS, "fl_key")

@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fwchat.R
 import app.fwchat.domain.ChatSummary
+import app.fwchat.domain.shortModelName
 import app.fwchat.ui.common.RenameDialog
 import app.fwchat.ui.theme.FwMark
 
@@ -286,7 +287,7 @@ private fun ChatRow(
             },
             supportingContent = {
                 Text(
-                    text = chat.modelId.substringAfterLast('/'),
+                    text = shortModelName(chat.modelId),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
