@@ -221,6 +221,9 @@ class ImageFileStore(
         fun decode(source: ImageDecoder.Source, maxSide: Int): Bitmap =
             ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                // Fichier incomplet (fréquent avec les captures de certains téléphones): on garde ce qui est lisible,
+                // comme le font les galeries, au lieu de tout refuser.
+                decoder.setOnPartialImageListener { true }
                 decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
                 val scale = maxSide.toDouble() / max(info.size.width, info.size.height)
                 if (scale < 1) {

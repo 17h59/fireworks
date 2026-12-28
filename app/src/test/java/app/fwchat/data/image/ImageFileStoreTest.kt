@@ -142,6 +142,21 @@ class ImageFileStoreTest {
         assertEquals(listOf(0 to 1000), ImageFileStore.sliceRanges(800, 1000))
     }
 
+    /** Certains telephones (captures Xiaomi) enregistrent des JPEG sans fin, completes par des zeros. */
+    @Test
+    fun incompleteJpegIsAcceptedWithWhatItContains() = runBlocking {
+        val whole = picture(1080, 1448).bytes(Bitmap.CompressFormat.JPEG)
+        val cut = whole.copyOf(whole.size * 9 / 10)
+        for ((name, bytes) in listOf("coupe" to cut, "zeros" to cut + ByteArray(4096))) {
+            val out = decoded(store.import(source("$name.jpg", bytes)).single())
+            assertEquals(1080, out.width)
+            assertEquals(1448, out.height)
+            val expected = picture(1080, 1448).getPixel(200, 200)
+            near(Color.red(expected), Color.red(out.getPixel(200, 200)))
+            near(Color.blue(expected), Color.blue(out.getPixel(200, 200)))
+        }
+    }
+
     @Test
     fun unreadableFilesGiveAClearMessageAndLeaveNothing() = runBlocking {
         val good = picture(100, 100).bytes(Bitmap.CompressFormat.JPEG)
