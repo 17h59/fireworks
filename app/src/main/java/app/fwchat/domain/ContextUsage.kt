@@ -24,45 +24,73 @@ object ContextEstimator {
 
     fun tokens(chars: Int, charsPerToken: Double): Int = ceil(chars / charsPerToken).toInt()
 
-    /** [path] = fil actif, de la racine à la feuille. [countImages] false = le modèle ne lit pas les images (non envoyées). */
-    fun usage(system: String?, path: List<Message>, countImages: Boolean = true): ContextUsage {
-        val ratio = calibrate(system, path)
+    /**
+     * [path] = fil actif, de la racine à la feuille. [countImages] false = le modèle ne lit pas les images (non envoyées).
+     * [compactions] = tous les compactages du chat: le dernier placé sur [path] remplace ce qui le précède.
+     */
+    fun usage(
+        system: String?, path: List<Message>, countImages: Boolean = true, compactions: List<Compaction> = emptyList(),
+    ): ContextUsage {
+        val thread = Thread(system.orEmpty(), path, compactions.placedOn(path))
+        val ratio = thread.calibrate()
         fun estimate(messages: List<Message>) = messages.sumOf { cost(it, ratio, countImages) }
 
-        val lastAnswer = path.lastOrNull()?.takeIf { it.role == Role.ASSISTANT && it.promptTokens != null }
-        val measured = lastAnswer?.let { it.promptTokens!! + (it.completionTokens ?: 0) }
+        val current = thread.placed.lastOrNull()
+        // Une mesure ne vaut que si la requête d'alors avait le même début que la prochaine.
+        fun comparable(i: Int): Boolean {
+            val then = thread.appliedAt(i)
+            return then?.compaction?.id == current?.compaction?.id &&
+                (then == null || then.compaction.updatedAt < path[i].measuredAt())
+        }
+
+        val last = path.lastIndex
+        val measured = path.lastOrNull()?.takeIf { it.isMeasured() && comparable(last) }
+            ?.let { it.promptTokens!! + (it.completionTokens ?: 0) }
 
         // Le plus sûr: partir de la dernière mesure et n'estimer que ce qui a été ajouté depuis.
-        val from = path.indexOfLast { it.isMeasured() }
-        val untouched = from >= 0 && path.subList(0, from + 1).none { it.edited && it.updatedAt > path[from].updatedAt }
-        val next = if (untouched && !path[from].edited) {
+        val start = (current?.anchorIndex ?: -1) + 1
+        val from = path.indices.lastOrNull { path[it].isMeasured() && comparable(it) && it >= start } ?: -1
+        val untouched = from >= 0 && !path[from].edited &&
+            path.subList(start, from).none { it.edited && it.updatedAt > path[from].updatedAt }
+        val next = if (untouched) {
             path[from].promptTokens!! + cost(path[from], ratio, countImages) + estimate(path.drop(from + 1))
         } else {
-            systemCost(system, ratio) + estimate(path)
+            textCost(system.orEmpty().length, ratio) + estimate(path.drop(start)) +
+                (current?.let { tokens(CompactionText.block(it.compaction).length, ratio) } ?: 0)
         }
         return ContextUsage(measured, next, ratio)
     }
 
-    private fun systemCost(system: String?, ratio: Double) =
-        if (system.isNullOrBlank()) 0 else tokens(system.length, ratio) + MESSAGE_OVERHEAD
+    private fun textCost(chars: Int, ratio: Double) = if (chars == 0) 0 else tokens(chars, ratio) + MESSAGE_OVERHEAD
 
-    private fun cost(m: Message, ratio: Double, countImages: Boolean): Int {
+    fun cost(m: Message, ratio: Double, countImages: Boolean): Int {
         val images = if (countImages) m.images.size * TOKENS_PER_IMAGE else 0
         return if (m.content.isEmpty() && images == 0) 0 else tokens(m.content.length, ratio) + images + MESSAGE_OVERHEAD
     }
 
     private fun Message.isMeasured() = role == Role.ASSISTANT && (promptTokens ?: 0) > 0
 
-    private fun calibrate(system: String?, path: List<Message>): Double {
-        for (i in path.indices.reversed()) {
-            if (!path[i].isMeasured()) continue
-            val sent = path.subList(0, i)
-            if (sent.any { it.images.isNotEmpty() }) continue
-            val chars = system.orEmpty().length + sent.sumOf { it.content.length }
-            val tokens = path[i].promptTokens!! - (sent.size + 1) * MESSAGE_OVERHEAD
-            if (tokens < MIN_CALIBRATION_TOKENS) continue
-            return (chars.toDouble() / tokens).coerceIn(1.0, 8.0)
+    /** Instant de la réponse du serveur ([Message.updatedAt] bouge ensuite si le texte est modifié à la main). */
+    private fun Message.measuredAt() = if (edited) createdAt else updatedAt
+
+    private class Thread(val system: String, val path: List<Message>, val placed: List<PlacedCompaction>) {
+        /** Compactage appliqué à la requête qui a produit la réponse [i]. */
+        fun appliedAt(i: Int): PlacedCompaction? =
+            placed.lastOrNull { it.anchorIndex < i && it.compaction.createdAt < path[i].measuredAt() }
+
+        fun calibrate(): Double {
+            for (i in path.indices.reversed()) {
+                if (!path[i].isMeasured()) continue
+                val compaction = appliedAt(i)
+                val sent = path.subList((compaction?.anchorIndex ?: -1) + 1, i)
+                if (sent.any { it.images.isNotEmpty() }) continue
+                val chars = system.length + sent.sumOf { it.content.length } +
+                    (compaction?.let { CompactionText.block(it.compaction).length } ?: 0)
+                val tokens = path[i].promptTokens!! - (sent.size + 1) * MESSAGE_OVERHEAD
+                if (tokens < MIN_CALIBRATION_TOKENS) continue
+                return (chars.toDouble() / tokens).coerceIn(1.0, 8.0)
+            }
+            return DEFAULT_CHARS_PER_TOKEN
         }
-        return DEFAULT_CHARS_PER_TOKEN
     }
 }

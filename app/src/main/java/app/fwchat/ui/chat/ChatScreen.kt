@@ -195,6 +195,7 @@ fun ChatScreen(
     var showParams by rememberSaveable { mutableStateOf(false) }
     var showPromptText by rememberSaveable { mutableStateOf(false) }
     var showContext by rememberSaveable { mutableStateOf(false) }
+    var showSummary by rememberSaveable { mutableStateOf(false) }
     var showRename by rememberSaveable { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var deleteTarget by rememberSaveable { mutableStateOf<String?>(null) }
@@ -293,6 +294,7 @@ fun ChatScreen(
             onOpenModels = { showModels = true },
             onOpenParams = { showParams = true },
             onOpenImage = ::openImage,
+            onOpenCompaction = { showSummary = true },
         )
     }
 
@@ -471,7 +473,8 @@ fun ChatScreen(
                     onStop = vm::stop,
                     images = ui.draftImages,
                     imageActions = if (ui.vision == true) imageActions else null,
-                    notes = imageNotes(ui, draftText.length),
+                    notes = compactionNotes(ui) + imageNotes(ui, draftText.length),
+                    compacting = ui.compacting,
                     onRemoveImage = { vm.images?.remove(it) },
                     onRemoveAllImages = { vm.images?.clear() },
                     onCancelImport = { vm.images?.cancelImport() },
@@ -537,7 +540,35 @@ fun ChatScreen(
     }
 
     if (showContext) {
-        ContextSheet(ui, contextMeter(ui, draftText.length), onDismiss = { showContext = false })
+        ContextSheet(
+            ui, contextMeter(ui, draftText.length),
+            onCompact = { kind ->
+                showContext = false
+                vm.compact(kind)
+            },
+            onAutoCompact = vm::setAutoCompact,
+            onOpenSummary = {
+                showContext = false
+                showSummary = true
+            },
+            onDismiss = { showContext = false },
+        )
+    }
+    val compaction = ui.compaction
+    if (showSummary && compaction != null) {
+        SummarySheet(
+            compaction, ui.generating,
+            onSave = { vm.editSummary(compaction.compaction.id, it) },
+            onRedo = { kind ->
+                showSummary = false
+                vm.compact(kind, redo = true)
+            },
+            onUndo = {
+                showSummary = false
+                vm.undoCompaction(compaction.compaction.id)
+            },
+            onDismiss = { showSummary = false },
+        )
     }
 
     // ------------------------------------------------------------------ dialogues

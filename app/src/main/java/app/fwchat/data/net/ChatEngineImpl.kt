@@ -7,7 +7,18 @@ import app.fwchat.domain.Chat
 import app.fwchat.domain.ChatEngine
 import app.fwchat.domain.ChatRepository
 import app.fwchat.domain.ChatRequest
+import app.fwchat.domain.Compaction
+import app.fwchat.domain.CompactionException
+import app.fwchat.domain.CompactionKind
+import app.fwchat.domain.CompactionPlanner
+import app.fwchat.domain.CompactionProgress
+import app.fwchat.domain.CompactionText
+import app.fwchat.domain.ContextBudget
+import app.fwchat.domain.ContextEstimator
+import app.fwchat.domain.ContextUsage
 import app.fwchat.domain.EngineEvent
+import app.fwchat.domain.effectiveContextLength
+import app.fwchat.domain.placedOn
 import app.fwchat.domain.FireworksException
 import app.fwchat.domain.GenParams
 import app.fwchat.domain.Message
@@ -78,6 +89,9 @@ class ChatEngineImpl(
     private val _droppedImages = MutableStateFlow<Map<String, Int>>(emptyMap())
     override val droppedImages: StateFlow<Map<String, Int>> = _droppedImages.asStateFlow()
 
+    private val _compacting = MutableStateFlow<Map<String, CompactionProgress>>(emptyMap())
+    override val compacting: StateFlow<Map<String, CompactionProgress>> = _compacting.asStateFlow()
+
     private val lock = Any()
     private val jobs = HashMap<String, Job>()
 
@@ -131,6 +145,23 @@ class ChatEngineImpl(
                 val parent = chats.getMessage(parentId) ?: return@setup
                 val history = pathUpTo(old.chatId, parent)
                 generate(chat) { history to chats.addAssistantSibling(assistantMessageId, chat.modelId) }
+            }
+        }
+    }
+
+    override fun compact(chatId: String, kind: CompactionKind?, redo: Boolean) {
+        scope.launch {
+            setup(chatId) {
+                if (!claimCurrent(chatId)) return@setup
+                val chat = chats.getChat(chatId) ?: return@setup
+                try {
+                    val path = chats.getActivePath(chatId)
+                    if (compact(chat, path, contextLimit(chat.modelId), kind, redo) == null) {
+                        _events.tryEmit(EngineEvent.Error(NOTHING_TO_COMPACT, chatId))
+                    }
+                } catch (e: CompactionException) {
+                    _events.tryEmit(EngineEvent.Error(e.message.orEmpty(), chatId))
+                }
             }
         }
     }
@@ -200,7 +231,7 @@ class ChatEngineImpl(
             if (created == null) throw e
         }
         val (history, placeholder) = created ?: return
-        stream(chat, history, placeholder)
+        if (stream(chat, history, placeholder)) compactIfNearlyFull(chat)
     }
 
     /** Chemin actif racine -> [target] inclus (repli sur la remontée des parents si [target] n'est pas sur le chemin actif). */
@@ -222,6 +253,8 @@ class ChatEngineImpl(
     /** Paramètres GLOBAUX (Réglages) passés par l'appelant; `chat.params` n'est plus la source de vérité. */
     internal fun buildRequest(
         chat: Chat, history: List<Message>, globalParams: GenParams, images: HistoryImages = HistoryImages(),
+        /** Résumé de ce qui précède [history], placé au début de son premier message utilisateur. */
+        compaction: Compaction? = null,
     ): ChatRequest {
         val messages = ArrayList<ApiMessage>()
         chat.systemPromptText?.takeIf { it.isNotBlank() }?.let { messages += ApiMessage("system", it) }
@@ -231,6 +264,10 @@ class ChatEngineImpl(
             } else if (m.content.isNotEmpty()) {
                 messages += ApiMessage(if (m.role == Role.USER) "user" else "assistant", m.content)
             }
+        }
+        if (compaction != null) {
+            val first = messages.indexOfFirst { it.role == "user" }
+            if (first >= 0) messages[first] = messages[first].let { it.copy(content = CompactionText.block(compaction) + it.content) }
         }
         // La coercition (reasoning « none » refusé par GLM / gpt-oss) ne vaut que pour Fireworks; Featherless traduit
         // le raisonnement en chat_template_kwargs dans son client et n'envoie jamais reasoning_effort.
@@ -310,6 +347,164 @@ class ChatEngineImpl(
         return request.copy(reasoningEffort = ReasoningEffortMapping.resolve(wanted, supported))
     }
 
+    // ------------------------------------------------------------------ contexte et compactage
+
+    /** Tokens acceptés par le modèle (lus + écrits), bornés par le plan Featherless. 0 = inconnu. */
+    private suspend fun contextLimit(modelId: String): Int {
+        val info = modelInfo(modelId) ?: return 0
+        if (info.provider != Provider.FEATHERLESS) return info.contextLength
+        return info.effectiveContextLength(models.plan.first())
+    }
+
+    private suspend fun usageOf(chat: Chat, path: List<Message>): ContextUsage = ContextEstimator.usage(
+        chat.systemPromptText, path, countImages = modelInfo(chat.modelId)?.supportsImageInput != false,
+        compactions = chats.getCompactions(chat.id),
+    )
+
+    /**
+     * Résume le début de [path] et enregistre le résumé; null = rien de nouveau à résumer. Lève [CompactionException]
+     * en cas d'échec, sans rien changer. [context] 0 = inconnu; [force] = garder moins de deux échanges s'il le faut.
+     */
+    private suspend fun compact(
+        chat: Chat, path: List<Message>, context: Int, kind: CompactionKind? = null, redo: Boolean = false, force: Boolean = false,
+    ): Compaction? {
+        val placed = chats.getCompactions(chat.id).placedOn(path)
+        val current = placed.lastOrNull()
+        val usage = usageOf(chat, path)
+        val info = modelInfo(chat.modelId)
+        val vision = info?.supportsImageInput != false
+        val maxTokens = globalParams().maxTokens
+        val system = ContextEstimator.tokens(chat.systemPromptText.orEmpty().length, usage.charsPerToken)
+        val covered = if (redo) -1 else current?.anchorIndex ?: -1
+        val planned = CompactionPlanner.plan(path, covered, force) { cut ->
+            val kept = path.drop(cut).sumOf { ContextEstimator.cost(it, usage.charsPerToken, vision) }
+            val summary = CompactionPlanner.summaryTokens(context, Int.MAX_VALUE)
+            context <= 0 || !ContextBudget.overflows(system + summary + kept, context, maxTokens)
+        }
+        // Refaire couvre au moins ce que couvrait l'ancien résumé.
+        val cut = if (redo && current != null) maxOf(planned ?: 0, current.anchorIndex + 1) else planned ?: return null
+        val base = placed.lastOrNull { !it.stale && it.anchorIndex < cut - 1 && !(redo && it === current) }
+        val source = path.subList((base?.anchorIndex ?: -1) + 1, cut)
+
+        val provider = Provider.fromModelId(chat.modelId)
+        _compacting.update { it + (chat.id to CompactionProgress(0, 1)) }
+        try {
+            val key = settings.apiKey(provider)?.takeIf { it.isNotBlank() } ?: throw FireworksException.Unauthorized("Clé API manquante")
+            val compactor = ConversationCompactor(
+                chat.modelId, info, chat.systemPromptText, context, usage.charsPerToken, planner,
+            ) { apis[provider].streamChat(key, it) }
+            val wanted = kind ?: base?.compaction?.kind?.takeIf { !redo }
+            val (type, summary) = compactor.summarize(source, base?.compaction, path.take(base?.let { it.anchorIndex + 1 } ?: 0).takeLast(2), wanted) { p ->
+                _compacting.update { it + (chat.id to p) }
+            }
+            // Un résumé fusionné a déjà fait gagner la place du début: seul le premier peut être inutile.
+            if (base == null && summary.length >= source.sumOf { it.content.length } && source.none { it.images.isNotEmpty() }) {
+                throw CompactionException("Ce début de conversation est trop court pour gagner de la place en le résumant.")
+            }
+            return withContext(NonCancellable) {
+                val saved = chats.saveCompaction(path[cut - 1].id, type, summary, chat.modelId)
+                if (redo && current != null && current.compaction.anchorMessageId != saved.anchorMessageId) {
+                    chats.deleteCompaction(current.compaction.id)
+                }
+                saved
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: CompactionException) {
+            throw e
+        } catch (e: FireworksException) {
+            throw CompactionException("Compactage impossible. ${e.toUserMessage()}", e)
+        } catch (e: Exception) {
+            throw CompactionException("Compactage impossible : ${e.message ?: e::class.java.simpleName}", e)
+        } finally {
+            _compacting.update { it - chat.id }
+        }
+    }
+
+    /** Compactage automatique (facultatif) après une réponse. Un échec ne gêne pas: la conversation continue telle quelle. */
+    private suspend fun compactIfNearlyFull(chat: Chat) {
+        try {
+            if (!settings.settings.first().autoCompact) return
+            val context = contextLimit(chat.modelId)
+            val path = chats.getActivePath(chat.id)
+            if (context <= 0 || usageOf(chat, path).next < context * CompactionPlanner.AUTO_THRESHOLD) return
+            compact(chat, path, context)
+        } catch (e: CompactionException) {
+            _events.tryEmit(EngineEvent.Error(e.message.orEmpty(), chat.id))
+        }
+    }
+
+    private suspend fun globalParams(): GenParams = try {
+        settings.settings.first().defaultParams
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        AppDefaults.GEN_PARAMS
+    }
+
+    /** Requêtes d'une génération: construit la requête et libère de la place si la conversation ne tient plus. */
+    private inner class Requests(private val chat: Chat, private val history: List<Message>, private val provider: Provider) {
+        private var context = 0
+        private var compacted = false
+        private var clamped = false
+
+        suspend fun first(): ChatRequest {
+            context = contextLimit(chat.modelId)
+            if (ContextBudget.overflows(usageOf(chat, history).next, context, globalParams().maxTokens)) {
+                compacted = true
+                try {
+                    compact(chat, history, context, force = true)
+                } catch (e: CompactionException) {
+                    // Ce n'était qu'une estimation: s'il reste un peu de place pour répondre, le serveur tranchera.
+                    if (usageOf(chat, history).next + context / 16 > context) throw e
+                }
+            }
+            return build()
+        }
+
+        /** Après un refus « contexte dépassé »: nouvelle requête, ou null s'il n'y a plus rien à tenter. */
+        suspend fun afterOverflow(e: FireworksException.ContextLengthExceeded): ChatRequest? {
+            val prompt = usageOf(chat, history).next
+            val announced = ContextBudget.limitIn(e.message)
+            context = listOfNotNull(announced, context.takeIf { it > 0 }).minOrNull() ?: 0
+            val maxTokens = globalParams().maxTokens
+            if (announced != null && !clamped && !ContextBudget.overflows(prompt, context, maxTokens)) {
+                // Seule la place demandée pour la réponse dépassait.
+                clamped = true
+                return build()
+            }
+            if (compacted) return null
+            compacted = true
+            // Limite inconnue ou estimation trop basse: le serveur fait foi, la conversation doit rétrécir.
+            if (context <= 0 || prompt < context) context = maxOf(1024, minOf(prompt, context.takeIf { it > 0 } ?: prompt))
+            compact(chat, history, context, force = true) ?: return null
+            return build()
+        }
+
+        private suspend fun build(): ChatRequest {
+            val current = chats.getCompactions(chat.id).placedOn(history).lastOrNull()
+            val sent = history.drop((current?.anchorIndex ?: -1) + 1)
+            val params = globalParams()
+            val request = buildRequest(chat, sent, params, prepareImages(chat, sent), current?.compaction)
+            val maxTokens = ContextBudget.clampOutput(usageOf(chat, history).next, context, params.maxTokens)
+            return adaptReasoning(request.copy(params = request.params.copy(maxTokens = maxTokens)), provider)
+        }
+
+        /** Le compactage ne peut plus aider: dit pourquoi. */
+        suspend fun explain(e: FireworksException): Throwable {
+            val alone = history.lastOrNull { it.role == Role.USER } ?: return e
+            val info = modelInfo(chat.modelId)
+            val usage = usageOf(chat, history)
+            val cost = ContextEstimator.cost(alone, usage.charsPerToken, info?.supportsImageInput != false)
+            if (cost * 2 < usage.next) return e
+            return CompactionException(
+                "Ton message est trop long à lui seul pour ce modèle (environ $cost tokens" +
+                    (if (context > 0) " pour un contexte de $context" else "") +
+                    "). Raccourcis-le, envoie-le en plusieurs fois ou choisis un modèle à plus grand contexte.",
+            )
+        }
+    }
+
     // ------------------------------------------------------------------ streaming
 
     private class Buffer {
@@ -325,6 +520,9 @@ class ChatEngineImpl(
         fun appendReasoning(s: String) { reasoning.append(s); version++ }
 
         @Synchronized
+        fun isEmpty() = content.isEmpty() && reasoning.isEmpty()
+
+        @Synchronized
         fun snapshot(): StreamingText = StreamingText(content.toString(), reasoning.toString())
 
         /** Retourne un snapshot s'il y a du nouveau depuis le dernier appel. */
@@ -336,7 +534,8 @@ class ChatEngineImpl(
         }
     }
 
-    private suspend fun stream(chat: Chat, history: List<Message>, placeholder: Message) {
+    /** @return true si la réponse est complète. */
+    private suspend fun stream(chat: Chat, history: List<Message>, placeholder: Message): Boolean {
         val id = placeholder.id
         val buffer = Buffer()
         // Le fournisseur se déduit du modèle du chat, quel que soit le mode actif dans les Réglages.
@@ -351,14 +550,8 @@ class ChatEngineImpl(
             currentCoroutineContext().ensureActive()
             val key = settings.apiKey(provider)?.takeIf { it.isNotBlank() }
                 ?: throw FireworksException.Unauthorized("Clé API manquante")
-            val globalParams = try {
-                settings.settings.first().defaultParams
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                AppDefaults.GEN_PARAMS
-            }
-            val request = adaptReasoning(buildRequest(chat, history, globalParams, prepareImages(chat, history)), provider)
+            val requests = Requests(chat, history, provider)
+            var request = requests.first()
             coroutineScope {
                 val ticker = launch {
                     var sinceCheckpoint = 0L
@@ -380,12 +573,20 @@ class ChatEngineImpl(
                     }
                 }
                 try {
-                    apis[provider].streamChat(key, request).collect { ev ->
-                        when (ev) {
-                            is StreamEvent.ReasoningDelta -> buffer.appendReasoning(ev.text)
-                            is StreamEvent.ContentDelta -> buffer.appendContent(ev.text)
-                            is StreamEvent.Usage -> usage = ev
-                            is StreamEvent.Finish -> finishReason = ev.reason
+                    while (true) {
+                        try {
+                            apis[provider].streamChat(key, request).collect { ev ->
+                                when (ev) {
+                                    is StreamEvent.ReasoningDelta -> buffer.appendReasoning(ev.text)
+                                    is StreamEvent.ContentDelta -> buffer.appendContent(ev.text)
+                                    is StreamEvent.Usage -> usage = ev
+                                    is StreamEvent.Finish -> finishReason = ev.reason
+                                }
+                            }
+                            break
+                        } catch (e: FireworksException.ContextLengthExceeded) {
+                            if (!buffer.isEmpty()) throw e
+                            request = requests.afterOverflow(e) ?: throw requests.explain(e)
                         }
                     }
                 } finally {
@@ -412,6 +613,7 @@ class ChatEngineImpl(
                 failed != null -> {
                     status = MessageStatus.ERROR
                     error = fwFailure?.toUserMessage()
+                        ?: (failed as? CompactionException)?.message
                         ?: "Erreur inattendue: ${failed.message ?: failed::class.java.simpleName}"
                 }
                 final.content.isEmpty() && finishFinal == "length" -> {
@@ -464,6 +666,7 @@ class ChatEngineImpl(
             }
         }
         interrupted?.let { throw it }
+        return failed == null
     }
 
     private fun refreshModelsInBackground(provider: Provider) {
@@ -480,5 +683,6 @@ class ChatEngineImpl(
 
     private companion object {
         const val BUSY_MESSAGE = "Une réponse est déjà en cours dans cette conversation."
+        const val NOTHING_TO_COMPACT = "Rien à compacter pour l'instant : les deux derniers échanges sont toujours gardés entiers."
     }
 }

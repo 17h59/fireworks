@@ -3,6 +3,7 @@ package app.fwchat.data.repo
 import androidx.room.withTransaction
 import app.fwchat.data.db.AppDatabase
 import app.fwchat.data.db.ChatEntity
+import app.fwchat.data.db.CompactionEntity
 import app.fwchat.data.DataJson
 import app.fwchat.data.db.MessageEntity
 import app.fwchat.data.db.SystemPromptEntity
@@ -15,6 +16,8 @@ import app.fwchat.data.db.toEntity
 import app.fwchat.domain.Chat
 import app.fwchat.domain.ChatRepository
 import app.fwchat.domain.ChatSummary
+import app.fwchat.domain.Compaction
+import app.fwchat.domain.CompactionKind
 import app.fwchat.domain.GenParams
 import app.fwchat.domain.ImageStore
 import app.fwchat.domain.Message
@@ -55,6 +58,7 @@ class ChatRepositoryImpl(
     private val chats = db.chatDao()
     private val messages = db.messageDao()
     private val prompts = db.systemPromptDao()
+    private val compactions = db.compactionDao()
     private val lastTimestamp = AtomicLong(Long.MIN_VALUE)
 
     private fun now(): Long = lastTimestamp.updateAndGet { prev -> maxOf(clock(), prev + 1) }
@@ -141,6 +145,11 @@ class ChatRepositoryImpl(
         )
         chats.insert(newChat.toEntity())
         messages.insertAll(clones.map { it.toEntity() })
+        val copies = compactions.getForChat(chatId).mapNotNull { c ->
+            val at = chain.indexOfFirst { it.id == c.anchorMessageId }
+            if (at < 0) null else c.copy(id = idGenerator(), chatId = newChatId, anchorMessageId = clones[at].id)
+        }
+        if (copies.isNotEmpty()) compactions.insertAll(copies)
         newChatId
     }
 
@@ -235,7 +244,10 @@ class ChatRepositoryImpl(
             val siblings = ThreadLogic.childrenByParent(all)[target.parentId].orEmpty()
             val fallback = ThreadLogic.fallbackSibling(siblings, messageId)
 
-            ids.chunked(500).forEach { messages.deleteByIds(it) }
+            ids.chunked(500).forEach {
+                messages.deleteByIds(it)
+                compactions.deleteByAnchors(it)
+            }
 
             if (target.parentId == null) {
                 if (chats.get(target.chatId)?.selectedRootId == messageId) {
@@ -253,6 +265,26 @@ class ChatRepositoryImpl(
         releaseImages(names)
     }
 
+    // ---------------------------------------------------------------- compactage
+
+    override fun observeCompactions(chatId: String): Flow<List<Compaction>> =
+        compactions.observeForChat(chatId).map { list -> list.map { it.toDomain() } }.distinctUntilChanged()
+
+    override suspend fun getCompactions(chatId: String): List<Compaction> = compactions.getForChat(chatId).map { it.toDomain() }
+
+    override suspend fun saveCompaction(anchorMessageId: String, kind: CompactionKind, summary: String, model: String): Compaction =
+        db.withTransaction {
+            val t = now()
+            val c = Compaction(idGenerator(), requireMessage(anchorMessageId).chatId, anchorMessageId, kind, summary, model, t, t)
+            compactions.deleteByAnchors(listOf(anchorMessageId))
+            compactions.insertAll(listOf(c.toEntity()))
+            c
+        }
+
+    override suspend fun editCompaction(id: String, summary: String) = compactions.setSummary(id, summary, now())
+
+    override suspend fun deleteCompaction(id: String) = compactions.delete(id)
+
     override suspend fun recoverInterrupted() {
         messages.markStreamingInterrupted(now())
     }
@@ -262,6 +294,7 @@ class ChatRepositoryImpl(
     /** Partie JSON de la sauvegarde. */
     internal suspend fun exportAll(): String = db.withTransaction {
         val byChat = messages.getAll().groupBy { it.chatId }
+        val compactionsByChat = compactions.getAll().groupBy { it.chatId }
         val file = BackupFile(
             format = BackupFile.FORMAT,
             version = BackupFile.VERSION,
@@ -281,6 +314,9 @@ class ChatRepositoryImpl(
                     createdAt = c.createdAt,
                     updatedAt = c.updatedAt,
                     messages = byChat[c.id].orEmpty().map { it.toBackup() },
+                    compactions = compactionsByChat[c.id].orEmpty().map {
+                        BackupCompaction(it.id, it.anchorMessageId, it.kind.name, it.summary, it.model, it.createdAt, it.updatedAt)
+                    },
                 )
             },
         )
@@ -328,6 +364,12 @@ class ChatRepositoryImpl(
                 msgs.chunked(200).forEach { chunk ->
                     messages.insertAll(chunk.map { m -> m.copy(selectedChildId = m.selectedChildId?.takeIf { it in ids }) })
                 }
+                compactions.insertAll(
+                    bc.compactions.filter { it.anchorMessageId in ids }.map { c ->
+                        val kind = CompactionKind.entries.firstOrNull { it.name == c.kind } ?: CompactionKind.DISCUSSION
+                        CompactionEntity(c.id, bc.id, c.anchorMessageId, kind, c.summary, c.model, c.createdAt, c.updatedAt)
+                    },
+                )
             }
         }
         releaseImages(before)

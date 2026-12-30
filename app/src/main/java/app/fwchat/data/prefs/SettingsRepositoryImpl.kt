@@ -47,6 +47,7 @@ class SettingsRepositoryImpl(
                 providersWithKey = withKey,
                 defaultModelIds = models,
                 modelFilter = p[MODEL_FILTER]?.let { f -> ModelFilter.entries.firstOrNull { it.name == f } } ?: ModelFilter.ALL,
+                autoCompact = p[AUTO_COMPACT] ?: false,
             )
         }
 
@@ -158,6 +159,10 @@ class SettingsRepositoryImpl(
         dataStore.edit { it[MODEL_FILTER] = filter.name }
     }
 
+    override suspend fun setAutoCompact(enabled: Boolean) {
+        dataStore.edit { it[AUTO_COMPACT] = enabled }
+    }
+
     private fun store(provider: Provider): SecretStore =
         secretStores[provider] ?: throw IllegalStateException("Pas de stockage de clé pour $provider")
 
@@ -165,6 +170,7 @@ class SettingsRepositoryImpl(
         val DEFAULT_SYSTEM_PROMPT_ID = stringPreferencesKey("default_system_prompt_id")
         val DEFAULT_PARAMS = stringPreferencesKey("default_params_json")
         val MODEL_FILTER = stringPreferencesKey("model_filter")
+        val AUTO_COMPACT = booleanPreferencesKey("auto_compact")
         val ACTIVE_PROVIDER = stringPreferencesKey("active_provider")
 
         // Clés historiques conservées pour Fireworks (migration transparente).

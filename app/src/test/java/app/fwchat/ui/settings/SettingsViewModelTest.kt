@@ -84,6 +84,11 @@ private class FakeBackupRepo(
     override suspend fun selectSibling(messageId: String) = TODO()
     override suspend fun deleteSubtree(messageId: String) = TODO()
     override suspend fun recoverInterrupted() = TODO()
+    override fun observeCompactions(chatId: String) = TODO()
+    override suspend fun getCompactions(chatId: String) = TODO()
+    override suspend fun saveCompaction(anchorMessageId: String, kind: app.fwchat.domain.CompactionKind, summary: String, model: String) = TODO()
+    override suspend fun editCompaction(id: String, summary: String) = TODO()
+    override suspend fun deleteCompaction(id: String) = TODO()
 }
 
 /** refresh() qui lève une exception au lieu de renvoyer un Result.failure. */

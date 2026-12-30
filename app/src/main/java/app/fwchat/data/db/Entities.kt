@@ -5,6 +5,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import app.fwchat.domain.CompactionKind
 import app.fwchat.domain.MessageStatus
 import app.fwchat.domain.PromptFamily
 import app.fwchat.domain.Role
@@ -58,6 +59,30 @@ data class MessageEntity(
     val reasoningTokens: Int?,
     /** Noms de fichiers d'images, séparés par des virgules (vide = aucune). */
     @ColumnInfo(defaultValue = "") val images: String = "",
+)
+
+@Entity(
+    tableName = "compactions",
+    foreignKeys = [
+        ForeignKey(
+            entity = ChatEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["chatId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("chatId")],
+)
+data class CompactionEntity(
+    @PrimaryKey val id: String,
+    val chatId: String,
+    /** Dernier message résumé. Pas de clé étrangère: comme l'arbre, géré par la couche repo. */
+    val anchorMessageId: String,
+    val kind: CompactionKind,
+    val summary: String,
+    val model: String,
+    val createdAt: Long,
+    val updatedAt: Long,
 )
 
 @Entity(tableName = "system_prompts")

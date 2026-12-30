@@ -99,6 +99,8 @@ interface ChatEngine {
     val events: SharedFlow<EngineEvent>
     /** Chat -> nombre d'images anciennes non renvoyées lors de la dernière requête (trop lourde). Absent = aucune. */
     val droppedImages: StateFlow<Map<String, Int>>
+    /** Chat -> avancement du compactage en cours (le chat est alors aussi dans [generatingChats]). */
+    val compacting: StateFlow<Map<String, CompactionProgress>>
 
     /** Ajoute le message utilisateur à la fin du chemin actif puis génère. */
     fun send(chatId: String, text: String, images: List<String> = emptyList())
@@ -106,6 +108,11 @@ interface ChatEngine {
     fun editAndResend(userMessageId: String, newText: String, images: List<String>? = null)
     /** Nouvelle réponse alternative à ce message assistant (branche). */
     fun regenerate(assistantMessageId: String)
+    /**
+     * Résume le début de la conversation. [kind] null = le modèle choisit. [redo] = refait le dernier compactage du fil
+     * depuis les messages d'origine. Un échec ou un Stop laisse tout en l'état.
+     */
+    fun compact(chatId: String, kind: CompactionKind? = null, redo: Boolean = false)
     /** Interrompt: le texte déjà reçu est conservé (status INTERRUPTED). */
     fun stop(chatId: String)
 }

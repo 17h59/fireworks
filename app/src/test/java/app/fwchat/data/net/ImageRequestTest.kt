@@ -194,7 +194,7 @@ class ImageRequestTest {
         val engine = ChatEngineImpl(chats, models, FakeSettings(), ProviderApis(mapOf(Provider.FIREWORKS to api)), scope, planner = ImagePlanner(store))
         val chat = chats.addChat()
         fun vision(yes: Boolean) {
-            models.list.value = listOf(ModelInfo(chats.chats.getValue(chat).modelId, "m", 1000, yes, false))
+            models.list.value = listOf(ModelInfo(chats.chats.getValue(chat).modelId, "m", 1_000_000, yes, false))
         }
         fun lastRequest() = api.requests.last().messages
     }

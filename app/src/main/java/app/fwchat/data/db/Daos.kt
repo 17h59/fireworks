@@ -139,6 +139,30 @@ interface MessageDao {
 }
 
 @Dao
+interface CompactionDao {
+    @Insert
+    suspend fun insertAll(items: List<CompactionEntity>)
+
+    @Query("SELECT * FROM compactions WHERE chatId = :chatId ORDER BY createdAt ASC, id ASC")
+    fun observeForChat(chatId: String): Flow<List<CompactionEntity>>
+
+    @Query("SELECT * FROM compactions WHERE chatId = :chatId ORDER BY createdAt ASC, id ASC")
+    suspend fun getForChat(chatId: String): List<CompactionEntity>
+
+    @Query("SELECT * FROM compactions ORDER BY chatId ASC, createdAt ASC, id ASC")
+    suspend fun getAll(): List<CompactionEntity>
+
+    @Query("UPDATE compactions SET summary = :summary, updatedAt = :now WHERE id = :id")
+    suspend fun setSummary(id: String, summary: String, now: Long)
+
+    @Query("DELETE FROM compactions WHERE id = :id")
+    suspend fun delete(id: String)
+
+    @Query("DELETE FROM compactions WHERE anchorMessageId IN (:messageIds)")
+    suspend fun deleteByAnchors(messageIds: List<String>)
+}
+
+@Dao
 interface SystemPromptDao {
     @Query("SELECT * FROM system_prompts ORDER BY name COLLATE NOCASE ASC, id ASC")
     fun observeAll(): Flow<List<SystemPromptEntity>>

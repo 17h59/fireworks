@@ -41,6 +41,19 @@ internal data class BackupChat(
     val createdAt: Long = 0,
     val updatedAt: Long = 0,
     val messages: List<BackupMessage> = emptyList(),
+    /** Absent des anciennes sauvegardes; une ancienne version de l'app l'ignore sans dommage. */
+    val compactions: List<BackupCompaction> = emptyList(),
+)
+
+@Serializable
+internal data class BackupCompaction(
+    val id: String,
+    val anchorMessageId: String,
+    val kind: String,
+    val summary: String,
+    val model: String = "",
+    val createdAt: Long = 0,
+    val updatedAt: Long = 0,
 )
 
 @Serializable

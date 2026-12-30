@@ -8,14 +8,15 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [ChatEntity::class, MessageEntity::class, SystemPromptEntity::class],
-    version = 2,
+    entities = [ChatEntity::class, MessageEntity::class, SystemPromptEntity::class, CompactionEntity::class],
+    version = 3,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun chatDao(): ChatDao
     abstract fun messageDao(): MessageDao
     abstract fun systemPromptDao(): SystemPromptDao
+    abstract fun compactionDao(): CompactionDao
 
     companion object {
         const val FILE_NAME = "fwchat.db"
@@ -29,10 +30,25 @@ internal val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
+/** Résumés de conversation (compactage). */
+internal val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `compactions` (`id` TEXT NOT NULL, `chatId` TEXT NOT NULL, " +
+                "`anchorMessageId` TEXT NOT NULL, `kind` TEXT NOT NULL, `summary` TEXT NOT NULL, `model` TEXT NOT NULL, " +
+                "`createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`), " +
+                "FOREIGN KEY(`chatId`) REFERENCES `chats`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_compactions_chatId` ON `compactions` (`chatId`)")
+    }
+}
+
+internal val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+
 /** Base de production (fichier). */
 fun AppDatabase.Companion.build(context: Context): AppDatabase =
     Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, AppDatabase.FILE_NAME)
-        .addMigrations(MIGRATION_1_2).build()
+        .addMigrations(*MIGRATIONS).build()
 
 /** Base en mémoire (tests). */
 fun AppDatabase.Companion.inMemory(context: Context): AppDatabase =

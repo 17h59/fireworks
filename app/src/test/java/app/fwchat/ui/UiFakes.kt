@@ -114,6 +114,7 @@ class FakeSettingsRepo(
         state.value = state.value.copy(defaultSystemPromptId = promptId)
     }
     override suspend fun setModelFilter(filter: app.fwchat.domain.ModelFilter) { state.value = state.value.copy(modelFilter = filter) }
+    override suspend fun setAutoCompact(enabled: Boolean) { state.value = state.value.copy(autoCompact = enabled) }
     override suspend fun setDefaultParams(params: GenParams) { state.value = state.value.copy(defaultParams = params) }
 }
 
@@ -189,6 +190,9 @@ class FakeChatEngine : ChatEngine {
     val generating = MutableStateFlow<Set<String>>(emptySet())
     override val generatingChats: StateFlow<Set<String>> = generating
     override val droppedImages = MutableStateFlow<Map<String, Int>>(emptyMap())
+    override val compacting = kotlinx.coroutines.flow.MutableStateFlow<Map<String, app.fwchat.domain.CompactionProgress>>(emptyMap())
+    val compacts = mutableListOf<Triple<String, app.fwchat.domain.CompactionKind?, Boolean>>()
+    override fun compact(chatId: String, kind: app.fwchat.domain.CompactionKind?, redo: Boolean) { compacts += Triple(chatId, kind, redo) }
     override val events: SharedFlow<EngineEvent> = MutableSharedFlow()
     val stopped = mutableListOf<String>()
     override fun send(chatId: String, text: String, images: List<String>) = Unit
@@ -236,6 +240,14 @@ class FakeChatRepoForDrawer(initial: List<ChatSummary> = emptyList()) : ChatRepo
     override suspend fun addAssistantSibling(messageId: String, modelId: String): Message = TODO()
     override suspend fun selectSibling(messageId: String) = TODO()
     override suspend fun deleteSubtree(messageId: String) = TODO()
+    val compactions = app.fwchat.domain.MemCompactions()
+    override fun observeCompactions(chatId: String) = compactions.observe(chatId)
+    override suspend fun getCompactions(chatId: String) = compactions.of(chatId)
+    override suspend fun saveCompaction(anchorMessageId: String, kind: app.fwchat.domain.CompactionKind, summary: String, model: String) =
+        compactions.save("c", anchorMessageId, kind, summary, model)
+    override suspend fun editCompaction(id: String, summary: String) = compactions.edit(id, summary)
+    override suspend fun deleteCompaction(id: String) = compactions.delete(id)
+
     override suspend fun recoverInterrupted() = TODO()
     override suspend fun cleanImages() = Unit
     override suspend fun exportBackup(out: java.io.OutputStream) = TODO()

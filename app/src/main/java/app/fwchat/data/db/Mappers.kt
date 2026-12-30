@@ -4,6 +4,7 @@ import app.fwchat.data.decodeParamsOrNull
 import app.fwchat.data.encodeParams
 import app.fwchat.data.repo.ThreadLogic
 import app.fwchat.domain.Chat
+import app.fwchat.domain.Compaction
 import app.fwchat.domain.GenParams
 import app.fwchat.domain.ImageStore
 import app.fwchat.domain.Message
@@ -78,6 +79,10 @@ internal fun MessageEntity.toDomain() = Message(
     reasoningTokens = reasoningTokens,
     images = splitImages(images),
 )
+
+internal fun Compaction.toEntity() = CompactionEntity(id, chatId, anchorMessageId, kind, summary, model, createdAt, updatedAt)
+
+internal fun CompactionEntity.toDomain() = Compaction(id, chatId, anchorMessageId, kind, summary, model, createdAt, updatedAt)
 
 internal fun SystemPrompt.toEntity() = SystemPromptEntity(id, name, text, family, createdAt, updatedAt)
 

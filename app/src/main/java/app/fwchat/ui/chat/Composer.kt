@@ -40,6 +40,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
+import app.fwchat.domain.CompactionProgress
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -71,6 +72,7 @@ internal fun Composer(
     onRemoveAllImages: () -> Unit = {},
     onCancelImport: () -> Unit = {},
     onOpenImage: (Int) -> Unit = {},
+    compacting: CompactionProgress? = null,
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surface,
@@ -87,6 +89,7 @@ internal fun Composer(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             for (note in notes) NoteLine(note)
+            compacting?.let { CompactingLine(it) }
             images.importing?.let { ImportLine(it, onCancelImport) }
             if (images.names.isNotEmpty()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

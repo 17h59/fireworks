@@ -64,6 +64,7 @@ class FakeSettings(
     override suspend fun setDefaultModel(provider: Provider, modelId: String?) = Unit
     override suspend fun setDefaultSystemPrompt(promptId: String?) = Unit
     override suspend fun setModelFilter(filter: app.fwchat.domain.ModelFilter) { state.value = state.value.copy(modelFilter = filter) }
+    override suspend fun setAutoCompact(enabled: Boolean) { state.value = state.value.copy(autoCompact = enabled) }
     override suspend fun setDefaultParams(params: GenParams) { state.value = state.value.copy(defaultParams = params) }
 }
 
@@ -217,6 +218,7 @@ class FakeChatRepository : ChatRepository {
         messages[messageId] = m.copy(
             status = status, finishReason = finishReason, error = error,
             promptTokens = promptTokens, completionTokens = completionTokens, reasoningTokens = reasoningTokens,
+            updatedAt = now(),
         )
     }
 
@@ -242,6 +244,14 @@ class FakeChatRepository : ChatRepository {
             if (m.status == MessageStatus.STREAMING) messages[id] = m.copy(status = MessageStatus.INTERRUPTED)
         }
     }
+    val compactions = app.fwchat.domain.MemCompactions(::now)
+    override fun observeCompactions(chatId: String) = compactions.observe(chatId)
+    override suspend fun getCompactions(chatId: String) = compactions.of(chatId)
+    override suspend fun saveCompaction(anchorMessageId: String, kind: app.fwchat.domain.CompactionKind, summary: String, model: String) =
+        compactions.save(msg(anchorMessageId).chatId, anchorMessageId, kind, summary, model)
+    override suspend fun editCompaction(id: String, summary: String) = compactions.edit(id, summary)
+    override suspend fun deleteCompaction(id: String) = compactions.delete(id)
+
     override suspend fun cleanImages() = Unit
     override suspend fun exportBackup(out: java.io.OutputStream) = TODO()
     override suspend fun importBackup(input: java.io.InputStream, replace: Boolean) = TODO()

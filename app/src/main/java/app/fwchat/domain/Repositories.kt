@@ -47,6 +47,16 @@ interface ChatRepository {
     suspend fun selectSibling(messageId: String)
     /** Supprime le message et tout son sous-arbre; la sélection du parent retombe sur un frère restant. */
     suspend fun deleteSubtree(messageId: String)
+    /** Tous les compactages du chat, toutes branches confondues: voir [placedOn]. */
+    fun observeCompactions(chatId: String): Flow<List<Compaction>>
+    suspend fun getCompactions(chatId: String): List<Compaction>
+    /** Enregistre un résumé; remplace celui de la même ancre. Lève [IllegalArgumentException] si l'ancre n'existe plus. */
+    suspend fun saveCompaction(anchorMessageId: String, kind: CompactionKind, summary: String, model: String): Compaction
+    /** Modifie le texte d'un résumé (il redevient valable s'il était dépassé). */
+    suspend fun editCompaction(id: String, summary: String)
+    /** Annule un compactage: les messages d'origine repartent dans les requêtes. */
+    suspend fun deleteCompaction(id: String)
+
     /** Au démarrage de l'app: les messages restés STREAMING (process tué) passent INTERRUPTED. */
     suspend fun recoverInterrupted()
 
@@ -82,6 +92,8 @@ data class AppSettings(
     val defaultModelIds: Map<Provider, String?> = emptyMap(),
     /** Filtre du sélecteur de modèle, partagé par tous les fournisseurs. */
     val modelFilter: ModelFilter = ModelFilter.ALL,
+    /** Compacter après une réponse quand le contexte est presque plein. Un dépassement compacte toujours, même sans cela. */
+    val autoCompact: Boolean = false,
 )
 
 interface SettingsRepository {
@@ -98,6 +110,7 @@ interface SettingsRepository {
     suspend fun setDefaultSystemPrompt(promptId: String?)
     suspend fun setDefaultParams(params: GenParams)
     suspend fun setModelFilter(filter: ModelFilter)
+    suspend fun setAutoCompact(enabled: Boolean)
 }
 
 /** Clé du fournisseur actif (raccourci). */

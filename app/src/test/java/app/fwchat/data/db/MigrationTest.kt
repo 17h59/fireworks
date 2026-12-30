@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.fwchat.data.repo.ChatRepositoryImpl
+import app.fwchat.domain.CompactionKind
 import app.fwchat.domain.Role
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -25,9 +26,9 @@ import java.io.File
 class MigrationTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
-    private fun createV1(name: String): SQLiteDatabase {
+    private fun create(version: Int, name: String): SQLiteDatabase {
         val file = context.getDatabasePath(name).also { it.parentFile!!.mkdirs() }
-        val schema = Json.parseToJsonElement(File("schemas/app.fwchat.data.db.AppDatabase/1.json").readText())
+        val schema = Json.parseToJsonElement(File("schemas/app.fwchat.data.db.AppDatabase/$version.json").readText())
             .jsonObject.getValue("database").jsonObject
         val db = SQLiteDatabase.openOrCreateDatabase(file, null)
         for (e in schema.getValue("entities").jsonArray.map { it.jsonObject }) {
@@ -38,7 +39,7 @@ class MigrationTest {
             }
         }
         schema.getValue("setupQueries").jsonArray.forEach { db.execSQL(it.jsonPrimitive.content) }
-        db.version = 1
+        db.version = version
         return db
     }
 
@@ -61,13 +62,13 @@ class MigrationTest {
 
     @Test
     fun chatsAndMessagesOfVersion1Survive() = runBlocking {
-        val v1 = createV1("migration.db")
+        val v1 = create(1, "migration.db")
         v1.insert("chats", mapOf("id" to "c", "title" to "Mon chat", "modelId" to "m", "selectedRootId" to "u"))
         v1.insert("messages", mapOf("id" to "u", "chatId" to "c", "role" to "USER", "content" to "Été, « ça » ?", "status" to "COMPLETE", "selectedChildId" to "a"))
         v1.insert("messages", mapOf("id" to "a", "chatId" to "c", "parentId" to "u", "role" to "ASSISTANT", "content" to "Réponse", "reasoning" to "hum", "status" to "COMPLETE", "promptTokens" to 7))
         v1.close()
 
-        val db = Room.databaseBuilder(context, AppDatabase::class.java, "migration.db").addMigrations(MIGRATION_1_2).build()
+        val db = Room.databaseBuilder(context, AppDatabase::class.java, "migration.db").addMigrations(*MIGRATIONS).build()
         try {
             val repo = ChatRepositoryImpl(db)
             assertEquals("Mon chat", repo.getChat("c")!!.title)
@@ -80,6 +81,29 @@ class MigrationTest {
             val added = repo.addUserMessage("c", "a", "", listOf(image))
             assertEquals(Role.USER, added.role)
             assertEquals(listOf(image), repo.getMessage(added.id)!!.images)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun version2GainsCompactionsAndKeepsImages() = runBlocking {
+        val image = "00000000-0000-0000-0000-000000000001.jpg"
+        val v2 = create(2, "migration2.db")
+        v2.insert("chats", mapOf("id" to "c", "title" to "BD", "modelId" to "m", "selectedRootId" to "u"))
+        v2.insert("messages", mapOf("id" to "u", "chatId" to "c", "role" to "USER", "content" to "regarde", "status" to "COMPLETE", "selectedChildId" to "a", "images" to image))
+        v2.insert("messages", mapOf("id" to "a", "chatId" to "c", "parentId" to "u", "role" to "ASSISTANT", "content" to "vu", "status" to "COMPLETE"))
+        v2.close()
+
+        val db = Room.databaseBuilder(context, AppDatabase::class.java, "migration2.db").addMigrations(*MIGRATIONS).build()
+        try {
+            val repo = ChatRepositoryImpl(db)
+            assertEquals(listOf(image), repo.getActivePath("c")[0].images)
+            assertTrue(repo.getCompactions("c").isEmpty())
+            val saved = repo.saveCompaction("a", CompactionKind.STORY, "resume", "m")
+            assertEquals(listOf(saved), repo.getCompactions("c"))
+            repo.deleteChat("c")
+            assertTrue(repo.getCompactions("c").isEmpty())
         } finally {
             db.close()
         }

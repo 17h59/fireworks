@@ -165,6 +165,14 @@ class MemChatRepo(val log: MutableList<String> = mutableListOf()) : ChatReposito
         changed()
     }
 
+    val compactions = app.fwchat.domain.MemCompactions(::now)
+    override fun observeCompactions(chatId: String) = compactions.observe(chatId)
+    override suspend fun getCompactions(chatId: String) = compactions.of(chatId)
+    override suspend fun saveCompaction(anchorMessageId: String, kind: app.fwchat.domain.CompactionKind, summary: String, model: String) =
+        compactions.save(getMessage(anchorMessageId)!!.chatId, anchorMessageId, kind, summary, model)
+    override suspend fun editCompaction(id: String, summary: String) = compactions.edit(id, summary)
+    override suspend fun deleteCompaction(id: String) = compactions.delete(id)
+
     override suspend fun recoverInterrupted() = Unit
     override suspend fun cleanImages() = Unit
     override suspend fun exportBackup(out: java.io.OutputStream) = Unit
@@ -178,6 +186,9 @@ class RecordingEngine(private val log: MutableList<String> = mutableListOf()) : 
     val sentImages = mutableListOf<List<String>>()
     val resentImages = mutableListOf<List<String>?>()
     override val droppedImages = MutableStateFlow<Map<String, Int>>(emptyMap())
+    override val compacting = kotlinx.coroutines.flow.MutableStateFlow<Map<String, app.fwchat.domain.CompactionProgress>>(emptyMap())
+    val compacts = mutableListOf<Triple<String, app.fwchat.domain.CompactionKind?, Boolean>>()
+    override fun compact(chatId: String, kind: app.fwchat.domain.CompactionKind?, redo: Boolean) { compacts += Triple(chatId, kind, redo) }
     override val events: MutableSharedFlow<EngineEvent> = MutableSharedFlow(extraBufferCapacity = 8)
 
     val sent = mutableListOf<Pair<String, String>>()

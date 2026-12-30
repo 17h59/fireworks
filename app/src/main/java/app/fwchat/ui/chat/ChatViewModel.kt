@@ -8,6 +8,10 @@ import app.fwchat.domain.AppDefaults
 import app.fwchat.domain.Chat
 import app.fwchat.domain.ChatEngine
 import app.fwchat.domain.ChatRepository
+import app.fwchat.domain.Compaction
+import app.fwchat.domain.CompactionKind
+import app.fwchat.domain.CompactionPlanner
+import app.fwchat.domain.CompactionProgress
 import app.fwchat.domain.ContextEstimator
 import app.fwchat.domain.ContextUsage
 import app.fwchat.domain.GenParams
@@ -15,7 +19,9 @@ import app.fwchat.domain.ImageStore
 import app.fwchat.domain.ModelFilter
 import app.fwchat.domain.ModelInfo
 import app.fwchat.domain.ModelRepository
+import app.fwchat.domain.PlacedCompaction
 import app.fwchat.domain.PlanInfo
+import app.fwchat.domain.placedOn
 import app.fwchat.domain.Provider
 import app.fwchat.domain.SettingsRepository
 import app.fwchat.domain.StreamingText
@@ -98,7 +104,16 @@ data class ChatUiState(
     val droppedImages: Int = 0,
     /** Place prise par le fil dans le contexte; null = rien à mesurer (nouveau chat, fil en cours de chargement). */
     val usage: ContextUsage? = null,
+    /** Compactage qui s'applique au fil affiché. */
+    val compaction: PlacedCompaction? = null,
+    val compacting: CompactionProgress? = null,
+    val autoCompact: Boolean = false,
 ) {
+    /** Reste-t-il quelque chose à résumer (hors des deux derniers échanges)? */
+    val canCompact: Boolean
+        get() = !generating && !isDraft &&
+            CompactionPlanner.cut(thread.map { it.message }, CompactionPlanner.KEPT_EXCHANGES, compaction?.anchorIndex ?: -1) != null
+
     /** Contexte utilisable du modèle courant, 0 = inconnu. */
     val contextLimit: Int
         get() = modelInfo?.let { it.effectiveContextLength(plan.takeIf { _ -> it.provider == Provider.FEATHERLESS }) } ?: 0
@@ -257,15 +272,21 @@ class ChatViewModel(
         }
         // Valeurs par défaut globales (réglages): une panne de lecture ne doit jamais casser l'écran.
         val defaults = settings.settings
-            .map { Defaults(it.defaultParams, it.defaultSystemPromptId, it.activeProvider, it.providersWithKey, it.modelFilter) }
+            .map { Defaults(it.defaultParams, it.defaultSystemPromptId, it.activeProvider, it.providersWithKey, it.modelFilter, it.autoCompact) }
             .distinctUntilChanged()
             .catch { emit(Defaults(AppDefaults.GEN_PARAMS, null)) }
             .onStart { emit(Defaults(AppDefaults.GEN_PARAMS, null)) }
         val imagesFlow = combine(images?.state ?: flowOf(DraftImagesState()), engine.droppedImages) { d, dropped ->
             d to (dropped[chatId] ?: 0)
         }
+        val compactionFlow = combine(
+            // Une panne de lecture ne doit pas casser l'écran.
+            if (chatId == null) flowOf(emptyList()) else chats.observeCompactions(chatId).catch { emit(emptyList()) }.onStart { emit(emptyList()) },
+            engine.compacting.map { it[chatId] }.distinctUntilChanged(),
+        ) { list, progress -> list to progress }
         combine(core, extras, threadFailed, defaults) { c, e, failed, d -> buildState(c, e, failed, d) }
             .combine(imagesFlow) { s, (draftImages, dropped) -> s.copy(draftImages = draftImages, droppedImages = dropped) }
+            .combine(compactionFlow) { s, (compactions, progress) -> s.withContext(compactions, progress) }
             .stateIn(viewModelScope, SharingStarted.Eagerly, ChatUiState(chatId = chatId, isDraft = chatId == null))
     }
 
@@ -283,6 +304,7 @@ class ChatViewModel(
         val activeProvider: Provider = Provider.FIREWORKS,
         val providersWithKey: Set<Provider> = emptySet(),
         val modelFilter: ModelFilter = ModelFilter.ALL,
+        val autoCompact: Boolean = false,
     )
 
     private data class ModelLists(val active: List<ModelInfo>, val owner: List<ModelInfo>, val plan: PlanInfo?)
@@ -353,10 +375,18 @@ class ChatViewModel(
             canSend = chat != null && !c.generating && !failed,
             defaultParams = defaults.params,
             defaultPromptId = defaults.promptId,
-        ).let { ui ->
-            if (chat == null || c.thread.isEmpty()) ui
-            else ui.copy(usage = ContextEstimator.usage(chat.systemPromptText, c.thread.map { it.message }, countImages = ui.vision != false))
-        }
+            autoCompact = defaults.autoCompact,
+        )
+    }
+
+    private fun ChatUiState.withContext(compactions: List<Compaction>, progress: CompactionProgress?): ChatUiState {
+        if (thread.isEmpty()) return copy(compacting = progress)
+        val path = thread.map { it.message }
+        return copy(
+            usage = ContextEstimator.usage(promptText, path, countImages = vision != false, compactions = compactions),
+            compaction = compactions.placedOn(path).lastOrNull(),
+            compacting = progress,
+        )
     }
 
     init {
@@ -552,6 +582,28 @@ class ChatViewModel(
         if (state.value.generating) return
         val target = item.siblingIds.getOrNull(item.siblingIndex + delta) ?: return
         scope.launch { runCatchingNotice { chats.selectSibling(target) } }
+    }
+
+    // ------------------------------------------------------------------ compactage
+
+    /** [kind] null = le modèle choisit. */
+    fun compact(kind: CompactionKind?, redo: Boolean = false) {
+        if (chatId == null || state.value.generating) return
+        engine.compact(chatId, kind, redo)
+    }
+
+    fun editSummary(compactionId: String, summary: String) {
+        if (summary.isBlank()) return
+        scope.launch { runCatchingNotice { chats.editCompaction(compactionId, summary.trim()) } }
+    }
+
+    fun undoCompaction(compactionId: String) {
+        if (state.value.generating) return
+        scope.launch { runCatchingNotice { chats.deleteCompaction(compactionId) } }
+    }
+
+    fun setAutoCompact(enabled: Boolean) {
+        scope.launch { runCatchingNotice { settings.setAutoCompact(enabled) } }
     }
 
     // ------------------------------------------------------------------ thinking

@@ -8,15 +8,24 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
@@ -24,6 +33,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.Role as SemanticsRole
+import app.fwchat.domain.CompactionKind
 import app.fwchat.domain.ContextEstimator
 import app.fwchat.domain.Role
 import app.fwchat.domain.TOKENS_PER_IMAGE
@@ -98,14 +109,28 @@ internal fun ContextMeterBar(meter: MeterState, onClick: () -> Unit, modifier: M
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ContextSheet(ui: ChatUiState, meter: MeterState?, onDismiss: () -> Unit) {
+internal fun ContextSheet(
+    ui: ChatUiState,
+    meter: MeterState?,
+    onCompact: (CompactionKind?) -> Unit,
+    onAutoCompact: (Boolean) -> Unit,
+    onOpenSummary: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        ContextSheetContent(ui, meter)
+        ContextSheetContent(ui, meter, onCompact, onAutoCompact, onOpenSummary)
     }
 }
 
 @Composable
-internal fun ContextSheetContent(ui: ChatUiState, meter: MeterState?) {
+internal fun ContextSheetContent(
+    ui: ChatUiState,
+    meter: MeterState?,
+    onCompact: (CompactionKind?) -> Unit = {},
+    onAutoCompact: (Boolean) -> Unit = {},
+    onOpenSummary: () -> Unit = {},
+) {
+    var kind by rememberSaveable { mutableStateOf(ui.compaction?.compaction?.kind) }
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -123,6 +148,43 @@ internal fun ContextSheetContent(ui: ChatUiState, meter: MeterState?) {
             DetailRow("Lus par la dernière réponse", formatInt(m.promptTokens ?: 0))
             val thinking = m.reasoningTokens?.takeIf { it > 0 }?.let { " (réflexion : ${formatInt(it)})" }.orEmpty()
             DetailRow("Écrits", formatInt(m.completionTokens ?: 0) + thinking)
+        }
+        HorizontalDivider()
+        Text("Compacter", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Le début de la conversation est remplacé par un résumé dans ce que lit l'IA. Tes messages restent là, " +
+                "et les deux derniers échanges sont gardés entiers.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        KindChips(kind) { kind = it }
+        Button(onClick = { onCompact(kind) }, enabled = ui.canCompact, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text("Compacter maintenant")
+        }
+        if (!ui.canCompact && !ui.generating) {
+            Text(
+                "Rien de nouveau à résumer pour l'instant.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        ui.compaction?.let {
+            TextButton(onClick = onOpenSummary) { Text("Lire le résumé (${it.anchorIndex + 1} messages)") }
+        }
+        Row(
+            Modifier.fillMaxWidth().toggleable(ui.autoCompact, role = SemanticsRole.Switch, onValueChange = onAutoCompact),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Compactage automatique", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "Dès 80 % du contexte. Même désactivé, la conversation est compactée quand elle ne tient plus.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = ui.autoCompact, onCheckedChange = null)
         }
     }
 }

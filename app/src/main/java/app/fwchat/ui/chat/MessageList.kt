@@ -55,7 +55,7 @@ private fun MessageCallbacks.stopFollowingOnThinkingChange(following: MutableSta
     onThinkingShowAll = { id, m -> following.value = false; onThinkingShowAll(id, m) },
     onThinkingShrink = { id, m -> following.value = false; onThinkingShrink(id, m) },
     onOpenSettings = onOpenSettings, onOpenModels = onOpenModels, onOpenParams = onOpenParams,
-    onOpenImage = onOpenImage,
+    onOpenImage = onOpenImage, onOpenCompaction = onOpenCompaction,
 )
 
 /** Actions déclenchées depuis les messages (créées une seule fois par écran: instance stable). */
@@ -83,6 +83,8 @@ class MessageCallbacks(
     val onOpenParams: () -> Unit = {},
     /** Image en plein écran: toutes celles du message, et celle à montrer d'abord. */
     val onOpenImage: (images: List<String>, index: Int) -> Unit = { _, _ -> },
+    /** Séparateur « Conversation compactée »: lire le résumé. */
+    val onOpenCompaction: () -> Unit = {},
 )
 
 private data class FollowSignal(
@@ -238,13 +240,18 @@ internal fun MessageList(
             }
         }
         val liveIds = HashSet<String>()
-        for (ti in ui.thread) {
+        ui.thread.forEachIndexed { index, ti ->
             val m = ti.message
             when (m.role) {
                 Role.USER -> userItems(ti, ui, callbacks, style, expanded)
                 Role.ASSISTANT -> {
                     if (m.isLive() && ui.editingMessageId != m.id) liveIds.add(m.id)
                     assistantItems(ti, ui, streaming, callbacks, style, thinkStyle, loader, live)
+                }
+            }
+            ui.compaction?.takeIf { it.anchorIndex == index }?.let { c ->
+                item(key = "compaction:${c.compaction.id}", contentType = "compaction") {
+                    CompactionDivider(index + 1, c.stale, callbacks.onOpenCompaction)
                 }
             }
         }
