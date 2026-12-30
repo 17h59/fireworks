@@ -71,6 +71,13 @@ Le bouton image apparaît à gauche du champ quand le modèle du chat lit les im
 - **Modèle sans images** : les images que tu prépares restent là, mais l'envoi attend que tu changes de modèle ou que tu les
   retires. Celles déjà dans le chat ne lui sont pas transmises.
 
+## Sélectionner du texte
+
+Appuie longuement sur un mot, dans n'importe quel message, une réflexion ou une réponse `/btw` : le message entier s'ouvre au
+même endroit, le mot déjà sélectionné. Étire les poignées aussi loin que tu veux, puis copie, partage ou traduis avec la barre
+d'Android. **Tout copier** prend tout le texte, sans les symboles markdown. La même vue s'ouvre depuis ⋮ → **Sélectionner le texte**.
+Pendant une réponse, tu sélectionnes le texte déjà arrivé.
+
 ## Le raisonnement
 
 Les modèles à raisonnement affichent leur réflexion dans un bloc **☰ Réflexion** au-dessus de la réponse :

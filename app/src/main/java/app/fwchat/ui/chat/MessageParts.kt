@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
@@ -74,7 +73,15 @@ import app.fwchat.ui.common.formatInt
 import app.fwchat.ui.markdown.MarkdownBlocksLoader
 import app.fwchat.ui.markdown.MarkdownStyle
 import app.fwchat.ui.markdown.MarkdownTail
+import app.fwchat.ui.markdown.LocalSelectText
 import app.fwchat.ui.markdown.MarkdownText
+import app.fwchat.ui.markdown.PressableText
+import app.fwchat.ui.markdown.SelectableArea
+import app.fwchat.ui.markdown.SelectionPosition
+import app.fwchat.ui.markdown.SelectionRequest
+import app.fwchat.domain.Role
+import androidx.compose.material.icons.outlined.SelectAll
+import androidx.compose.ui.text.AnnotatedString
 
 /** Limite la largeur à [fraction] de la largeur disponible (bulle utilisateur ≈ 85 %). */
 private fun Modifier.maxWidthFraction(fraction: Float): Modifier = layout { measurable, constraints ->
@@ -130,12 +137,11 @@ internal fun LongUserPreview(text: String, style: MarkdownStyle, onExpand: () ->
     val preview = remember(text) { LongText.preview(text) + "…" }
     BubbleSurface(USER_BUBBLE_SHAPE, top = 12.dp, bottom = 2.dp, speaker = "Toi") {
         Column {
-            Text(
-                text = preview,
-                style = style.body,
-                maxLines = LongText.PREVIEW_LINES + 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            SelectableArea({ SelectionRequest.plain(text) }) {
+                PressableText(
+                    AnnotatedString(preview), style.body, maxLines = LongText.PREVIEW_LINES + 1, overflow = TextOverflow.Ellipsis,
+                ) { SelectionPosition.Absolute(it) }
+            }
             TextButton(onClick = onExpand) { Text("Tout afficher (${formatInt(text.length)} caractères)") }
         }
     }
@@ -143,7 +149,12 @@ internal fun LongUserPreview(text: String, style: MarkdownStyle, onExpand: () ->
 
 /** Une tranche du texte complet d'un message utilisateur long déplié (une bulle découpée en items paresseux). */
 @Composable
-internal fun LongUserChunk(text: String, first: Boolean, last: Boolean, style: MarkdownStyle, onCollapse: () -> Unit) {
+internal fun LongUserChunk(
+    text: String, first: Boolean, last: Boolean, style: MarkdownStyle,
+    /** Message complet et place de [text] dedans. */
+    whole: String, start: Int,
+    onCollapse: () -> Unit,
+) {
     val shape = RoundedCornerShape(
         topStart = if (first) 20.dp else 0.dp,
         topEnd = if (first) 20.dp else 0.dp,
@@ -155,7 +166,9 @@ internal fun LongUserChunk(text: String, first: Boolean, last: Boolean, style: M
         speaker = if (first) "Toi" else null,
     ) {
         Column(Modifier.fillMaxWidth()) {
-            SelectionContainer { Text(text, style = style.body, modifier = Modifier.fillMaxWidth()) }
+            SelectableArea({ SelectionRequest.plain(whole) }) {
+                PressableText(AnnotatedString(text), style.body, Modifier.fillMaxWidth()) { SelectionPosition.Absolute(start + it) }
+            }
             if (last) TextButton(onClick = onCollapse) { Text("Réduire") }
         }
     }
@@ -194,7 +207,7 @@ internal fun LiveBody(entry: LiveEntry, streaming: State<Map<String, StreamingTe
     when {
         // Mêmes marges que le rendu final (haut 0, bas = espacement de bloc): pas de saut à la fin du flux.
         block != null -> Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = style.blockSpacing)) {
-            MarkdownTail(block = block, fromSlice = parts.liveFromSlice, style = style)
+            SelectableArea({ SelectionRequest.blocks(parts.blocks) }) { MarkdownTail(block = block, fromSlice = parts.liveFromSlice, style = style) }
         }
         status != null -> Unit
         (live?.reasoning).isNullOrEmpty() -> Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
@@ -384,25 +397,37 @@ internal fun ActionsBar(ti: ThreadItem, assistant: Boolean, generating: Boolean,
                         cb.onRegenerate(m.id)
                     }
                 }
-                MoreMenu(m.id, generating, cb)
+                MoreMenu(m, generating, cb)
             }
         }
     }
 }
 
-/** Menu ⋮ plat: deux entrées, pas de sous-menu. */
+/** Menu ⋮ plat, sans sous-menu. */
 @Composable
-private fun MoreMenu(messageId: String, generating: Boolean, cb: MessageCallbacks) {
+private fun MoreMenu(m: Message, generating: Boolean, cb: MessageCallbacks) {
     var open by remember { mutableStateOf(false) }
     Box {
         ActionIcon(Icons.Filled.MoreVert, "Plus d'actions sur le message") { open = true }
+        val select = LocalSelectText.current
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (select != null && m.content.isNotBlank()) {
+                DropdownMenuItem(
+                    text = { Text("Sélectionner le texte") },
+                    leadingIcon = { Icon(Icons.Outlined.SelectAll, contentDescription = null) },
+                    onClick = {
+                        open = false
+                        val raw = m.role == Role.USER && LongText.isLong(m.content)
+                        select(if (raw) SelectionRequest.plain(m.content) else SelectionRequest.markdown(m.content))
+                    },
+                )
+            }
             DropdownMenuItem(
                 text = { Text("Nouveau chat à partir d'ici") },
                 leadingIcon = { Icon(Icons.AutoMirrored.Outlined.CallSplit, contentDescription = null) },
                 onClick = {
                     open = false
-                    cb.onFork(messageId)
+                    cb.onFork(m.id)
                 },
             )
             DropdownMenuItem(
@@ -411,7 +436,7 @@ private fun MoreMenu(messageId: String, generating: Boolean, cb: MessageCallback
                 enabled = !generating,
                 onClick = {
                     open = false
-                    cb.onDelete(messageId)
+                    cb.onDelete(m.id)
                 },
             )
         }
@@ -641,7 +666,7 @@ private fun ThinkingText(
         streaming = streaming,
         maxLines = if (preview) 5 else Int.MAX_VALUE,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        selectable = !streaming,
+        selectable = true,
         resetKey = "r:$messageId",
         modifier = Modifier.padding(start = 12.dp, end = 4.dp, bottom = 4.dp).testTag("thinking-text"),
     )

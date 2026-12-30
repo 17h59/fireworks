@@ -124,11 +124,16 @@ Points importants :
 
 ### Sélection de texte
 
-- `selectable = true` (défaut) : chaque item est enveloppé dans son `SelectionContainer` → appui long sélectionne et
-  copie du texte **à l'intérieur d'un bloc** (paragraphe, item de liste, cellule…).
-- Pour une sélection qui traverse plusieurs blocs/messages : passer `selectable = false` et entourer toute la
-  `LazyColumn` d'un seul `SelectionContainer { LazyColumn { … } }` (contrainte Compose : la sélection ne s'étend
-  qu'aux items actuellement composés). La copie du message complet reste à la charge de l'UI (bouton « copier » sur `m.text`).
+Un `SelectionContainer` ne copie que les items composés d'une `LazyColumn` : la sélection ne pouvait ni traverser les
+paragraphes, ni survivre au défilement. Il n'y en a donc plus dans les messages.
+
+- `selectable = true` pose une `SelectableArea` : l'appui long retrouve le caractère sous le doigt et appelle `LocalSelectText`
+  avec une `SelectionRequest` (sans ce CompositionLocal, l'appui long est sans effet). Rien n'est consommé avant la fin de
+  l'appui : liens, boutons et défilement gardent leurs gestes.
+- `SelectionDoc` construit le texte lisible du message entier et la position de chaque morceau affiché, reconnu par
+  **identité** d'instance : passer à `SelectionRequest.blocks` les blocs réellement affichés.
+- `SelectionDialog` (`ui/chat/SelectionView.kt`) l'affiche dans un `TextView` natif et simule l'appui long pour obtenir poignées
+  et barre système. Pas de `PrecomputedText` : `TextLine` y calcule de fausses positions de caractères (Android 15).
 
 ### Parse hors thread principal
 

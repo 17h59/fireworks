@@ -38,6 +38,7 @@ import app.fwchat.ui.markdown.MarkdownBlocksCache
 import app.fwchat.ui.markdown.MarkdownBlocksLoader
 import app.fwchat.ui.markdown.MarkdownStyle
 import app.fwchat.ui.markdown.MarkdownText
+import app.fwchat.ui.markdown.SelectionRequest
 import app.fwchat.ui.markdown.StreamStable
 import app.fwchat.ui.markdown.StreamingMarkdown
 import app.fwchat.ui.markdown.markdownItems
@@ -298,13 +299,16 @@ private fun LazyListScope.userItems(
     } else {
         // Texte complet: tranches paresseuses (une bulle découpée en items), jamais un seul Text géant.
         val chunks = LongText.chunks(m.content)
+        var next = 0
         for (c in chunks.indices) {
+            val start = next
+            next += chunks[c].length
             item(key = "m:${m.id}:user:$c", contentType = "user-chunk") {
                 LongUserChunk(
                     text = chunks[c].removeSuffix("\n"),
                     first = c == 0,
                     last = c == chunks.lastIndex,
-                    style = style,
+                    style = style, whole = m.content, start = start,
                     onCollapse = { expanded.remove(m.id) },
                 )
             }
@@ -361,6 +365,7 @@ private fun LazyListScope.assistantItems(
             style = style,
             modifier = Modifier.padding(horizontal = 16.dp),
             lastBlockSlices = stable.lastBlockSlices,
+            source = { SelectionRequest.blocks(entry.markdown.parts(streaming.value[m.id]?.content ?: entry.fallback).blocks) },
         )
         item(key = "m:${m.id}:live", contentType = "live") {
             LiveBody(entry, streaming, style)

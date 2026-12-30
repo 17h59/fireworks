@@ -243,7 +243,7 @@ private fun AsideAnswer(entry: AsideEntry, last: Boolean, style: app.fwchat.ui.m
     if (result.omitted) note("Conversation trop longue : son début n'a pas été lu pour cette question.")
     if (answer.isNotEmpty()) {
         MarkdownText(
-            text = answer, style = style, streaming = entry.running, resetKey = entry.id,
+            text = answer, style = style, streaming = entry.running, resetKey = entry.id, selectable = true,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
         )
     }

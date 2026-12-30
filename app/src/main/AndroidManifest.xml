@@ -8,6 +8,14 @@
     <!-- Notification « Réponse en cours… » (demandée à l'exécution côté UI; le service fonctionne sans). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Actions des autres applis (traduire, dictionnaire…) dans la barre de sélection de texte. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT" />
+            <data android:mimeType="text/plain" />
+        </intent>
+    </queries>
+
     <application
         android:name=".FwChatApp"
         android:allowBackup="false"

@@ -100,17 +100,15 @@ internal fun MdBlockColumn(
 @Composable
 internal fun MdParagraphView(inlines: List<MdInline>, style: MarkdownStyle, modifier: Modifier = Modifier) {
     if (inlines.isEmpty()) return
-    Text(text = rememberInlineText(inlines, style), style = style.body, modifier = modifier)
+    PressableText(rememberInlineText(inlines, style), style.body, modifier) { SelectionPosition.InLeaf(inlines, it) }
 }
 
 @Composable
 internal fun MdHeadingView(block: MdHeading, style: MarkdownStyle, modifier: Modifier = Modifier) {
     if (block.inlines.isEmpty()) return
-    Text(
-        text = rememberInlineText(block.inlines, style),
-        style = style.headings[(block.level - 1).coerceIn(0, 5)],
-        modifier = modifier.semantics { heading() },
-    )
+    PressableText(
+        rememberInlineText(block.inlines, style), style.headings[(block.level - 1).coerceIn(0, 5)], modifier.semantics { heading() },
+    ) { SelectionPosition.InLeaf(block.inlines, it) }
 }
 
 @Composable
@@ -169,7 +167,9 @@ internal fun MdCodeView(
                 .padding(horizontal = 12.dp, vertical = if (showHeader) 4.dp else 8.dp)
                 .padding(bottom = if (showHeader) 6.dp else 0.dp),
         ) {
-            Text(text = text, style = style.code, softWrap = false)
+            PressableText(AnnotatedString(text), style.code, softWrap = false) {
+                SelectionPosition.InLeaf(block, block.lineStarts[fromLine.coerceIn(0, block.lineStarts.lastIndex)] + it)
+            }
         }
     }
 }
@@ -220,7 +220,9 @@ private fun CopyButton(text: String, tint: androidx.compose.ui.graphics.Color) {
 @Composable
 internal fun MdMathView(block: MdMathBlock, style: MarkdownStyle, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 2.dp)) {
-        Text(text = block.text, style = style.code.copy(fontSize = style.body.fontSize), softWrap = false)
+        PressableText(AnnotatedString(block.text), style.code.copy(fontSize = style.body.fontSize), softWrap = false) {
+            SelectionPosition.InLeaf(block, it)
+        }
     }
 }
 
@@ -259,7 +261,7 @@ internal fun QuoteFrame(
 
 // ------------------------------------------------------------------ listes
 
-private val BULLETS = arrayOf("•", "◦", "▪")
+internal val BULLETS = arrayOf("•", "◦", "▪")
 
 internal fun markerWidth(list: MdList): Dp {
     if (!list.ordered) return 20.dp
@@ -377,12 +379,11 @@ internal fun MdTableView(
                         ) {
                             val t = row.getOrNull(c)
                             if (t != null && t.isNotEmpty()) {
-                                Text(
-                                    text = t,
-                                    style = if (isHeader) style.table.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) else style.table,
-                                    textAlign = align,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
+                                val cell = (if (isHeader) table.header else table.rows[fromRow + rowIdx - (if (showHeader) 1 else 0)])[c]
+                                PressableText(
+                                    t, if (isHeader) style.table.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) else style.table,
+                                    Modifier.fillMaxWidth(), textAlign = align,
+                                ) { SelectionPosition.InLeaf(cell, it) }
                             }
                         }
                     }

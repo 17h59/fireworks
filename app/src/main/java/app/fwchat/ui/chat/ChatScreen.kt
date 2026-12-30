@@ -113,6 +113,8 @@ import app.fwchat.domain.effectiveContextLength
 import app.fwchat.domain.Provider
 import app.fwchat.domain.shortModelName
 import app.fwchat.ui.common.CostBadge
+import app.fwchat.ui.markdown.LocalSelectText
+import app.fwchat.ui.markdown.SelectionRequest
 import app.fwchat.ui.common.ModelPickerSheet
 import app.fwchat.ui.common.PromptPickerSheet
 import kotlinx.coroutines.flow.first
@@ -337,6 +339,8 @@ fun ChatScreen(
 
     val showDownButton by remember { derivedStateOf { !following.value && listState.canScrollForward } }
 
+    val selectText = remember(vm) { { request: SelectionRequest -> vm.selection.value = request } }
+
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
@@ -400,7 +404,7 @@ fun ChatScreen(
             )
         },
     ) { padding ->
-        CompositionLocalProvider(LocalImageBitmaps provides bitmaps) {
+        CompositionLocalProvider(LocalImageBitmaps provides bitmaps, LocalSelectText provides selectText) {
             Column(Modifier.padding(padding).fillMaxSize()) {
                 // Paysage: encoche et barres système sur les côtés (le composer gère les siens).
                 val sideInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
@@ -550,20 +554,22 @@ fun ChatScreen(
     }
 
     val aside by vm.aside.collectAsStateWithLifecycle()
-    aside?.let { state ->
-        AsideSheet(
-            state,
-            remember(vm) {
-                AsideActions(
-                    onAsk = vm::openAside, onRetry = vm::retryAside, onStop = vm::stopAside, onClose = vm::closeAside,
-                    onCopy = { copyToClipboard(context, it) },
-                    onInsert = {
-                        setDraft(insertInDraft(draftText, it))
-                        vm.closeAside()
-                    },
-                )
+    val asideActions = remember(vm) {
+        AsideActions(
+            onAsk = vm::openAside, onRetry = vm::retryAside, onStop = vm::stopAside, onClose = vm::closeAside,
+            onCopy = { copyToClipboard(context, it) },
+            onInsert = {
+                setDraft(insertInDraft(draftText, it))
+                vm.closeAside()
             },
         )
+    }
+    aside?.let { state ->
+        CompositionLocalProvider(LocalSelectText provides selectText) { AsideSheet(state, asideActions) }
+    }
+    val selection by vm.selection.collectAsStateWithLifecycle()
+    selection?.let { request ->
+        SelectionDialog(request, onCopyAll = { copyToClipboard(context, it) }, onDismiss = { vm.selection.value = null })
     }
     if (showContext) {
         ContextSheet(

@@ -31,6 +31,7 @@ import app.fwchat.domain.SystemPrompt
 import app.fwchat.domain.SystemPromptRepository
 import app.fwchat.domain.ThreadItem
 import app.fwchat.domain.effectiveContextLength
+import app.fwchat.ui.markdown.SelectionRequest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -615,6 +616,9 @@ class ChatViewModel(
         val target = item.siblingIds.getOrNull(item.siblingIndex + delta) ?: return
         scope.launch { runCatchingNotice { chats.selectSibling(target) } }
     }
+
+    /** Message ouvert dans la vue de sélection (survit à une rotation, jamais enregistré). */
+    val selection = MutableStateFlow<SelectionRequest?>(null)
 
     // ------------------------------------------------------------------ compactage
 
