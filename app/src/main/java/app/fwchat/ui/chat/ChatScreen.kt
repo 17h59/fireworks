@@ -107,6 +107,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import app.fwchat.AppContainer
 import app.fwchat.ui.common.GenParamsSheet
 import app.fwchat.domain.MAX_IMAGES_PER_MESSAGE
+import app.fwchat.domain.AsideText
 import app.fwchat.domain.costDescription
 import app.fwchat.domain.effectiveContextLength
 import app.fwchat.domain.Provider
@@ -455,6 +456,7 @@ fun ChatScreen(
                     val snackbarLift by animateDpAsState(if (showDownButton) 64.dp else 0.dp, label = "snackbar-lift")
                     SnackbarHost(snackbar, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = snackbarLift))
                 }
+                val asideQuestion = AsideText.question(draftText)
                 if (editing) {
                     // Édition en cours: pas de champ de saisie; on garde juste la marge du clavier / de la barre de navigation.
                     Spacer(Modifier.fillMaxWidth().imePadding().navigationBarsPadding())
@@ -462,9 +464,14 @@ fun ChatScreen(
                     text = draftText,
                     onTextChange = ::setDraft,
                     generating = ui.generating,
-                    sendEnabled = (draftText.isNotBlank() || ui.draftImages.names.isNotEmpty()) && ui.imagesSendable &&
+                    sendEnabled = if (asideQuestion != null) ui.loaded && !ui.notFound && ui.modelId != null else (draftText.isNotBlank() || ui.draftImages.names.isNotEmpty()) && ui.imagesSendable &&
                         !ui.generating && (if (ui.isDraft) ui.loaded else ui.canSend),
                     onSend = {
+                        if (asideQuestion != null) {
+                            vm.openAside(asideQuestion)
+                            setDraft("")
+                            return@Composer
+                        }
                         askNotificationPermissionOnce()
                         val accepted = vm.send(draftText)
                         // Brouillon: le champ n'est vidé qu'à la création effective du chat (OpenChat), pas avant.
@@ -542,6 +549,22 @@ fun ChatScreen(
         )
     }
 
+    val aside by vm.aside.collectAsStateWithLifecycle()
+    aside?.let { state ->
+        AsideSheet(
+            state,
+            remember(vm) {
+                AsideActions(
+                    onAsk = vm::openAside, onRetry = vm::retryAside, onStop = vm::stopAside, onClose = vm::closeAside,
+                    onCopy = { copyToClipboard(context, it) },
+                    onInsert = {
+                        setDraft(insertInDraft(draftText, it))
+                        vm.closeAside()
+                    },
+                )
+            },
+        )
+    }
     if (showContext) {
         ContextSheet(
             ui, contextMeter(ui, draftText.length),

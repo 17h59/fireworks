@@ -127,6 +127,11 @@ interface ChatEngine {
      * depuis les messages d'origine. Un échec ou un Stop laisse tout en l'état.
      */
     fun compact(chatId: String, kind: CompactionKind? = null, redo: Boolean = false)
+    /**
+     * Question à part: la réponse arrive dans le flux et n'est enregistrée nulle part. Possible pendant une génération du
+     * même chat. Arrêter la collecte arrête la requête; un échec est décrit dans [AsideUpdate.error].
+     */
+    fun aside(ask: AsideAsk): Flow<AsideUpdate>
     /** Interrompt: le texte déjà reçu est conservé (status INTERRUPTED). */
     fun stop(chatId: String)
 }

@@ -35,7 +35,7 @@ FL_API_KEY=xxx ./gradlew testDebugUnitTest --tests '*LiveFeatherlessTest'
 Et pour NanoGPT (`NANOGPT_BASE_URL` change l'hôte si besoin) :
 
 ```bash
-NANOGPT_API_KEY=xxx ./gradlew testDebugUnitTest --tests '*LiveNanoGpt*Test' --tests '*LiveCompactionTest' --tests '*LiveWebTest'
+NANOGPT_API_KEY=xxx ./gradlew testDebugUnitTest --tests '*LiveNanoGpt*Test' --tests '*LiveCompactionTest' --tests '*LiveWebTest' --tests '*LiveAsideTest'
 ```
 
 `KeyUiTest` peut déposer des captures des écrans de clé (clair et sombre, 360 dp) :

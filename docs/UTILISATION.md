@@ -15,6 +15,17 @@ Voir [Clés et services](#clés-et-services) pour en utiliser plusieurs.
 - Le bouton d'envoi devient **■** pendant la génération : il l'arrête en conservant le texte déjà reçu.
 - La génération continue si tu quittes l'app (une notification discrète « Réponse en cours… » s'affiche).
 
+## Poser une question à part (/btw)
+
+Écris `/btw` suivi de ta question (ou tape `/` puis touche la suggestion) : une feuille s'ouvre par-dessus le chat et l'IA y
+répond en connaissant toute la conversation. `/btw` seul ouvre la feuille vide.
+
+- **Rien n'est ajouté au chat** : ni ta question, ni la réponse. Tout disparaît quand tu fermes la feuille.
+- Tu peux poser plusieurs questions à la suite, et même en poser une pendant que l'IA répond dans le chat.
+- Dans une histoire ou un jeu de rôle, l'IA répond hors personnage, sans faire avancer le récit.
+- **Copier** ou **Insérer dans le message** récupère la réponse. Ton brouillon et ses images restent en place.
+- Une question à part consomme des tokens comme un message normal.
+
 ## Chercher sur le web
 
 Le **globe** à gauche du champ active la recherche web, pour tous les chats, jusqu'à ce que tu le désactives.

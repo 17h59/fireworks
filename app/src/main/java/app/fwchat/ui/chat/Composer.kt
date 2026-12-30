@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -43,6 +44,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import app.fwchat.domain.AsideText
 import androidx.compose.runtime.Composable
 import app.fwchat.domain.CompactionProgress
 import androidx.compose.ui.Alignment
@@ -81,6 +85,11 @@ internal fun Composer(
     /** null = pas de bouton. */
     onWebSearch: ((Boolean) -> Unit)? = null,
 ) {
+    // Une question à part peut partir pendant que l'IA répond.
+    val aside = AsideText.question(text) != null
+    // Un texte venu d'ailleurs (suggestion, insertion) place le curseur à la fin.
+    var field by remember { mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
+    if (field.text != text) field = TextFieldValue(text, TextRange(text.length))
     Surface(
         color = MaterialTheme.colorScheme.surface,
         modifier = modifier.fillMaxWidth(),
@@ -114,6 +123,9 @@ internal fun Composer(
                 }
                 RemovableImages(images.names, onRemoveImage, onOpenImage)
             }
+            if (AsideText.suggests(text)) {
+                SuggestionChip(onClick = { onTextChange("/btw ") }, label = { Text("/btw · question à part") })
+            }
             Row(
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -123,8 +135,11 @@ internal fun Composer(
                     if (onWebSearch != null) WebButton(webSearch, onWebSearch)
                 }
                 TextField(
-                    value = text,
-                    onValueChange = onTextChange,
+                    value = field,
+                    onValueChange = {
+                        field = it
+                        if (it.text != text) onTextChange(it.text)
+                    },
                     modifier = Modifier.weight(1f),
                     placeholder = { Text("Message…") },
                     minLines = 1,
@@ -135,16 +150,9 @@ internal fun Composer(
                         capitalization = KeyboardCapitalization.Sentences,
                         imeAction = ImeAction.Default,
                     ),
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        disabledIndicatorColor = Color.Transparent,
-                    ),
+                    colors = composerFieldColors(),
                 )
-                if (generating) {
+                if (generating && !aside) {
                     FilledIconButton(onClick = onStop, modifier = Modifier.size(52.dp)) {
                         Icon(Icons.Filled.Stop, contentDescription = "Arrêter la génération")
                     }
@@ -157,6 +165,16 @@ internal fun Composer(
         }
     }
 }
+
+@Composable
+internal fun composerFieldColors() = TextFieldDefaults.colors(
+        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        focusedIndicatorColor = Color.Transparent,
+        unfocusedIndicatorColor = Color.Transparent,
+        disabledIndicatorColor = Color.Transparent,
+    )
 
 /** Ouvre la galerie ou les fichiers. */
 @Immutable

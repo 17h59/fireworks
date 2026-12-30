@@ -201,6 +201,9 @@ class FakeChatEngine : ChatEngine {
     override fun send(chatId: String, text: String, images: List<String>) = Unit
     override fun editAndResend(userMessageId: String, newText: String, images: List<String>?) = Unit
     override fun regenerate(assistantMessageId: String) = Unit
+    var asides = mutableListOf<app.fwchat.domain.AsideAsk>()
+    var asideReply: (app.fwchat.domain.AsideAsk) -> kotlinx.coroutines.flow.Flow<app.fwchat.domain.AsideUpdate> = { kotlinx.coroutines.flow.emptyFlow() }
+    override fun aside(ask: app.fwchat.domain.AsideAsk) = asideReply(ask).also { asides += ask }
     override fun stop(chatId: String) { stopped += chatId }
 }
 

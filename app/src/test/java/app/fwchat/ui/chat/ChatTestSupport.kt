@@ -200,5 +200,8 @@ class RecordingEngine(private val log: MutableList<String> = mutableListOf()) : 
     override fun send(chatId: String, text: String, images: List<String>) { log += "send"; sent += chatId to text; sentImages += images }
     override fun editAndResend(userMessageId: String, newText: String, images: List<String>?) { editResends += userMessageId to newText; resentImages += images }
     override fun regenerate(assistantMessageId: String) { regenerated += assistantMessageId }
+    var asides = mutableListOf<app.fwchat.domain.AsideAsk>()
+    var asideReply: (app.fwchat.domain.AsideAsk) -> kotlinx.coroutines.flow.Flow<app.fwchat.domain.AsideUpdate> = { kotlinx.coroutines.flow.emptyFlow() }
+    override fun aside(ask: app.fwchat.domain.AsideAsk) = asideReply(ask).also { asides += ask }
     override fun stop(chatId: String) { stopped += chatId }
 }

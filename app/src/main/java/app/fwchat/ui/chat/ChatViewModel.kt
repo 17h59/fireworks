@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.fwchat.data.net.ImagePlanner
 import app.fwchat.domain.AppDefaults
+import app.fwchat.domain.AsideAsk
+import app.fwchat.domain.AsideTurn
 import app.fwchat.domain.Chat
 import app.fwchat.domain.ChatEngine
 import app.fwchat.domain.ChatRepository
@@ -509,6 +511,28 @@ class ChatViewModel(
     fun stop() {
         chatId?.let { engine.stop(it) }
     }
+
+    // ------------------------------------------------------------------ question à part (/btw)
+
+    private val asides = AsideController(engine, viewModelScope)
+    val aside: StateFlow<AsideState?> get() = asides.state
+
+    private fun asideAsk(turns: List<AsideTurn>, question: String) =
+        AsideAsk(chatId, state.value.modelId.orEmpty(), if (chatId == null) draft.value.promptSnapshot(clock())?.text else null, turns, question)
+
+    /** Ouvre la feuille; [question] vide = rien n'est encore demandé. */
+    fun openAside(question: String = "") {
+        if (state.value.modelId == null) {
+            notice("Aucun modèle disponible : recharge la liste depuis la pastille du modèle.")
+            return
+        }
+        flushParams()
+        asides.ask(question.trim()) { turns -> asideAsk(turns, question.trim()) }
+    }
+
+    fun retryAside() = asides.retry(::asideAsk)
+    fun stopAside() = asides.stop()
+    fun closeAside() = asides.close()
 
     // ------------------------------------------------------------------ messages
 

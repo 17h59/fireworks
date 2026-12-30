@@ -95,6 +95,32 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun questionAPart_neCreePasDeChatEtUtiliseLePromptResolu() = runTest(dispatcher) {
+        val vm = vm(null, FakeSettingsRepo(defaultPrompt = "p1"), models("glm-5p3"))
+        advanceUntilIdle()
+        vm.openAside("  Quel jour ?  ")
+        advanceUntilIdle()
+        val ask = engine.asides.single()
+        assertNull(ask.chatId)
+        assertEquals("accounts/fireworks/models/glm-5p3", ask.modelId)
+        assertTrue(ask.systemPrompt!!.startsWith("Nous sommes le ") && "{{" !in ask.systemPrompt!!)
+        assertEquals("Quel jour ?", ask.question)
+        assertTrue(repo.chats.isEmpty())
+        assertTrue(vm.state.value.isDraft)
+        vm.closeAside()
+        assertNull(vm.aside.value)
+
+        val existing = vm(existingChat(), FakeSettingsRepo(), models("glm-5p3"))
+        advanceUntilIdle()
+        existing.openAside()
+        assertEquals("ouverte, rien demandé", AsideState(), existing.aside.value)
+        existing.openAside("et là ?")
+        advanceUntilIdle()
+        assertEquals("chat-x", engine.asides.last().chatId)
+        assertTrue(log.none { it.startsWith("send") })
+    }
+
+    @Test
     fun brouillon_sansModeleParDefautPrendLePremierDeLaListe() = runTest(dispatcher) {
         val vm = vm(null, FakeSettingsRepo(), models("glm-5p3", "kimi-k3"))
         advanceUntilIdle()

@@ -94,6 +94,14 @@ observés par les ViewModels ; la génération vit dans un scope applicatif (`Ch
   message, donc propre à sa branche ; les messages ne sont jamais modifiés. Le prompt système reste intact, le résumé part dans
   le premier tour utilisateur.
 
+## Question à part (`/btw`)
+
+- `ChatEngine.aside` rend un flux et n'écrit rien : ni base, ni titre, ni compteur. `AsideController` (ViewModel) garde l'échange
+  en mémoire tant que la feuille est ouverte.
+- La requête est celle du chat (prompt système, résumé, fil, images) suivie de l'aparté ; la consigne « hors personnage » est
+  dans le tour utilisateur. Une réponse en cours dans le chat est citée dans ce tour, jamais envoyée comme tour d'assistant.
+- Contexte plein : les plus anciens messages sont omis pour cette requête seulement, sans compacter le chat.
+
 ## Recherche web
 
 - `WebTools` (domaine) isole le service ; `ExaWebTools` appelle le serveur MCP public d'Exa, un appel à la fois, avec une seule

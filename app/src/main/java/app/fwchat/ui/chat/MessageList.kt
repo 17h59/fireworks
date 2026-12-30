@@ -191,6 +191,43 @@ internal fun MessageList(
     // Messages utilisateur longs dépliés (état d'affichage local, lu par le lambda de la LazyColumn).
     val expanded = remember { mutableStateListOf<String>() }
 
+    val connection = rememberFollowBottom(listState, following)
+
+    LazyColumn(
+        state = listState,
+        modifier = modifier.nestedScroll(connection),
+        contentPadding = contentPadding,
+    ) {
+        // Parse des gros messages terminés: demandé du plus récent au plus ancien (le bas de l'écran d'abord).
+        for (k in ui.thread.indices.reversed()) {
+            val m = ui.thread[k].message
+            if (m.role == Role.ASSISTANT && !m.isLive() && m.content.length > SMALL_MESSAGE_CHARS && ui.editingMessageId != m.id) {
+                loader.blocks(m.id, m.content)
+            }
+        }
+        val liveIds = HashSet<String>()
+        ui.thread.forEachIndexed { index, ti ->
+            val m = ti.message
+            when (m.role) {
+                Role.USER -> userItems(ti, ui, callbacks, style, expanded)
+                Role.ASSISTANT -> {
+                    if (m.isLive() && ui.editingMessageId != m.id) liveIds.add(m.id)
+                    assistantItems(ti, ui, streaming, callbacks, style, thinkStyle, loader, live)
+                }
+            }
+            ui.compaction?.takeIf { it.anchorIndex == index }?.let { c ->
+                item(key = "compaction:${c.compaction.id}", contentType = "compaction") {
+                    CompactionDivider(index + 1, c.stale, callbacks.onOpenCompaction)
+                }
+            }
+        }
+        live.retain(liveIds)
+    }
+}
+
+/** Suivi du bas de [listState] tant que [following] est vrai (voir [MessageList]). La connexion est à poser sur la liste. */
+@Composable
+internal fun rememberFollowBottom(listState: LazyListState, following: MutableState<Boolean>): NestedScrollConnection {
     val connection = remember(following, listState) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -226,37 +263,7 @@ internal fun MessageList(
             if (!scrolling && !listState.canScrollForward) following.value = true
         }
     }
-
-    LazyColumn(
-        state = listState,
-        modifier = modifier.nestedScroll(connection),
-        contentPadding = contentPadding,
-    ) {
-        // Parse des gros messages terminés: demandé du plus récent au plus ancien (le bas de l'écran d'abord).
-        for (k in ui.thread.indices.reversed()) {
-            val m = ui.thread[k].message
-            if (m.role == Role.ASSISTANT && !m.isLive() && m.content.length > SMALL_MESSAGE_CHARS && ui.editingMessageId != m.id) {
-                loader.blocks(m.id, m.content)
-            }
-        }
-        val liveIds = HashSet<String>()
-        ui.thread.forEachIndexed { index, ti ->
-            val m = ti.message
-            when (m.role) {
-                Role.USER -> userItems(ti, ui, callbacks, style, expanded)
-                Role.ASSISTANT -> {
-                    if (m.isLive() && ui.editingMessageId != m.id) liveIds.add(m.id)
-                    assistantItems(ti, ui, streaming, callbacks, style, thinkStyle, loader, live)
-                }
-            }
-            ui.compaction?.takeIf { it.anchorIndex == index }?.let { c ->
-                item(key = "compaction:${c.compaction.id}", contentType = "compaction") {
-                    CompactionDivider(index + 1, c.stale, callbacks.onOpenCompaction)
-                }
-            }
-        }
-        live.retain(liveIds)
-    }
+    return connection
 }
 
 private fun LazyListScope.userItems(
