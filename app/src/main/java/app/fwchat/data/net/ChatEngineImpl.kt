@@ -16,6 +16,11 @@ import app.fwchat.domain.CompactionText
 import app.fwchat.domain.ContextBudget
 import app.fwchat.domain.ContextEstimator
 import app.fwchat.domain.ContextUsage
+import app.fwchat.domain.CompactionPrompts
+import app.fwchat.domain.ToolCall
+import app.fwchat.domain.ToolSpec
+import app.fwchat.domain.WebException
+import app.fwchat.domain.WebTools
 import app.fwchat.domain.EngineEvent
 import app.fwchat.domain.effectiveContextLength
 import app.fwchat.domain.placedOn
@@ -53,6 +58,7 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.time.LocalDate
 
 /**
  * Orchestre les générations. Une génération à la fois par chat; tout tourne dans [scope]
@@ -75,6 +81,9 @@ class ChatEngineImpl(
      */
     private val awaitReady: suspend () -> Unit = {},
     private val planner: ImagePlanner? = null,
+    /** null = pas de recherche web. */
+    private val web: WebTools? = null,
+    private val today: () -> LocalDate = LocalDate::now,
 ) : ChatEngine {
 
     private val _streaming = MutableStateFlow<Map<String, StreamingText>>(emptyMap())
@@ -447,6 +456,31 @@ class ChatEngineImpl(
         private var context = 0
         private var compacted = false
         private var clamped = false
+        private var prompt = 0
+        private var charsPerToken = ContextEstimator.DEFAULT_CHARS_PER_TOKEN
+        private var maxTokens: Int? = null
+
+        /**
+         * Ajoute [extra] (appels d'outils et résultats) à la fin de [base], sans dépasser la place restante.
+         * [added] = caractères déjà ajoutés à [base] depuis sa construction.
+         */
+        fun extend(base: ChatRequest, extra: List<ApiMessage>, added: Int, tools: List<ToolSpec>): ChatRequest {
+            if (extra.isEmpty() && added == 0 && tools.isEmpty()) return base
+            val used = prompt + ContextEstimator.tokens(added + extra.sumOf(::chars) + tools.sumOf { it.description.length + it.parameters.length }, charsPerToken)
+            return base.copy(
+                messages = base.messages + extra, tools = tools,
+                params = base.params.copy(maxTokens = ContextBudget.clampOutput(used, context, maxTokens)),
+            )
+        }
+
+        private fun chars(m: ApiMessage) = m.content.length + m.reasoning.orEmpty().length + m.toolCalls.sumOf { it.arguments.length + 40 }
+
+        /** Caractères disponibles pour un résultat d'outil: la moitié de la place restante, partagée entre [calls] appels. */
+        fun roomForResults(extra: List<ApiMessage>, calls: Int): Int {
+            if (context <= 0) return Int.MAX_VALUE
+            val left = context - prompt - ContextEstimator.tokens(extra.sumOf(::chars), charsPerToken) - ContextBudget.reserve(context, maxTokens)
+            return (left / 2 * charsPerToken / calls.coerceAtLeast(1)).toInt().coerceAtLeast(0)
+        }
 
         suspend fun first(): ChatRequest {
             context = contextLimit(chat.modelId)
@@ -486,8 +520,12 @@ class ChatEngineImpl(
             val sent = history.drop((current?.anchorIndex ?: -1) + 1)
             val params = globalParams()
             val request = buildRequest(chat, sent, params, prepareImages(chat, sent), current?.compaction)
-            val maxTokens = ContextBudget.clampOutput(usageOf(chat, history).next, context, params.maxTokens)
-            return adaptReasoning(request.copy(params = request.params.copy(maxTokens = maxTokens)), provider)
+            val usage = usageOf(chat, history)
+            prompt = usage.next
+            charsPerToken = usage.charsPerToken
+            maxTokens = params.maxTokens
+            val clampedTokens = ContextBudget.clampOutput(prompt, context, maxTokens)
+            return adaptReasoning(request.copy(params = request.params.copy(maxTokens = clampedTokens)), provider)
         }
 
         /** Le compactage ne peut plus aider: dit pourquoi. */
@@ -505,32 +543,109 @@ class ChatEngineImpl(
         }
     }
 
+    // ------------------------------------------------------------------ web
+
+    /** Modèles qui ont refusé les outils pendant cette session: on ne leur en propose plus. */
+    private val withoutTools: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    private suspend fun webSession(history: List<Message>): WebSession? {
+        val tools = web ?: return null
+        val on = try {
+            settings.settings.first().webSearch
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
+        }
+        return if (on) WebSession(tools, history, today()) else null
+    }
+
+    /**
+     * Modèle sans outils: il choisit une requête dans un appel à part, et les résultats seront joints au message de
+     * l'utilisateur. null = aucune recherche utile (ou choix impossible: la réponse se fera sans).
+     */
+    private suspend fun searchWithoutTools(
+        key: String, chat: Chat, history: List<Message>, session: WebSession, room: Int, onStatus: (String) -> Unit,
+    ): String? {
+        val recent = history.filter { it.content.isNotBlank() }.takeLast(5)
+            .joinToString("") { CompactionPrompts.message(it.role, it.content.takeLast(2000)) }
+        val ask = "Voici la fin d'une conversation :\n<conversation>\n$recent</conversation>\n\n" +
+            "Nous sommes le ${today()}. Faut-il chercher sur le web pour répondre au dernier message ? Si oui, écris uniquement les " +
+            "mots-clés de la meilleure recherche, sans information personnelle. Sinon (bavardage, écriture, fiction), écris uniquement NON."
+        val text = StringBuilder()
+        onStatus("Recherche…")
+        try {
+            val request = auxiliaryRequest(
+                chat.modelId, modelInfo(chat.modelId), listOf(ApiMessage("user", ask)), GenParams(temperature = 0.2, maxTokens = 2000),
+            )
+            apis[Provider.fromModelId(chat.modelId)].streamChat(key, request).collect { if (it is StreamEvent.ContentDelta) text.append(it.text) }
+        } catch (e: FireworksException) {
+            return null
+        }
+        val query = text.toString().replace(CompactionText.THINK, "").trim().lines().lastOrNull { it.isNotBlank() }
+            ?.trim()?.trim('"', '«', '»', '`', '*', ' ', '.')?.takeIf { it.isNotEmpty() && it.uppercase() !in setOf("NON", "NO") } ?: return null
+        return try {
+            session.search(query, room, onStatus) + "\nCite les sources utilisées en liens markdown [titre](adresse)."
+        } catch (e: WebException) {
+            "[La recherche web « $query » a échoué : ${e.message} Dis-le à l'utilisateur si cette information manque.]"
+        }
+    }
+
+    private fun ChatRequest.withWebResults(text: String): ChatRequest {
+        val last = messages.indexOfLast { it.role == "user" }
+        return copy(messages = messages.mapIndexed { i, m -> if (i == last) m.copy(content = m.content + "\n\n" + text) else m })
+    }
+
+    private fun FireworksException.refusesTools(): Boolean =
+        (this is FireworksException.Http && code in setOf(400, 404, 422, 501)) ||
+            message.orEmpty().lowercase().let { "tool" in it || "function call" in it }
+
     // ------------------------------------------------------------------ streaming
 
     private class Buffer {
         private val content = StringBuilder()
         private val reasoning = StringBuilder()
+        private var status: String? = null
         private var version = 0L
+        private var contentBreak = false
+        private var reasoningBreak = false
         private var published = -1L
 
         @Synchronized
-        fun appendContent(s: String) { content.append(s); version++ }
+        fun appendContent(s: String) {
+            if (contentBreak && content.isNotEmpty()) content.append("\n\n")
+            contentBreak = false
+            content.append(s)
+            version++
+        }
 
         @Synchronized
-        fun appendReasoning(s: String) { reasoning.append(s); version++ }
+        fun appendReasoning(s: String) {
+            if (reasoningBreak && reasoning.isNotEmpty()) reasoning.append("\n\n")
+            reasoningBreak = false
+            reasoning.append(s)
+            version++
+        }
+
+        /** La suite vient d'un autre appel au modèle: nouveau paragraphe. */
+        @Synchronized
+        fun nextRound() { contentBreak = true; reasoningBreak = true }
+
+        @Synchronized
+        fun showStatus(s: String?) { if (status != s) { status = s; version++ } }
 
         @Synchronized
         fun isEmpty() = content.isEmpty() && reasoning.isEmpty()
 
         @Synchronized
-        fun snapshot(): StreamingText = StreamingText(content.toString(), reasoning.toString())
+        fun snapshot(): StreamingText = StreamingText(content.toString(), reasoning.toString(), status)
 
         /** Retourne un snapshot s'il y a du nouveau depuis le dernier appel. */
         @Synchronized
         fun takeIfDirty(): StreamingText? {
             if (version == published) return null
             published = version
-            return StreamingText(content.toString(), reasoning.toString())
+            return snapshot()
         }
     }
 
@@ -545,13 +660,16 @@ class ChatEngineImpl(
         var failure: Throwable? = null
         var cancelled: CancellationException? = null
 
+        var session: WebSession? = null
+
         _streaming.update { it + (id to StreamingText("", "")) }
         try {
             currentCoroutineContext().ensureActive()
             val key = settings.apiKey(provider)?.takeIf { it.isNotBlank() }
                 ?: throw FireworksException.Unauthorized("Clé API manquante")
             val requests = Requests(chat, history, provider)
-            var request = requests.first()
+            var base = requests.first()
+            session = webSession(history)
             coroutineScope {
                 val ticker = launch {
                     var sinceCheckpoint = 0L
@@ -573,21 +691,73 @@ class ChatEngineImpl(
                     }
                 }
                 try {
+                    val web = session
+                    var useTools = web != null && modelInfo(chat.modelId)?.supportsTools != false && chat.modelId !in withoutTools
+                    // Modèle sans outils: résultats joints au dernier message, dans la requête seulement.
+                    var found: String? = null
+                    suspend fun searchFirst() {
+                        found = searchWithoutTools(key, chat, history, web!!, requests.roomForResults(emptyList(), 1), buffer::showStatus)
+                        buffer.showStatus(null)
+                    }
+                    if (web != null && !useTools) searchFirst()
+
+                    val extra = ArrayList<ApiMessage>()
+                    var round = 0
+                    var trimmed = false
+                    var withReasoning = false
                     while (true) {
+                        val offer = web != null && useTools && round < WebSession.MAX_ROUNDS && !web.exhausted
+                        val asked = found?.let { base.withWebResults(it) } ?: base
+                        val request = requests.extend(asked, if (withReasoning) extra else extra.map { it.copy(reasoning = null) }, found.orEmpty().length, if (offer) web.specs else emptyList())
+                        val content = StringBuilder()
+                        val reasoning = StringBuilder()
+                        var calls = emptyList<ToolCall>()
                         try {
                             apis[provider].streamChat(key, request).collect { ev ->
                                 when (ev) {
-                                    is StreamEvent.ReasoningDelta -> buffer.appendReasoning(ev.text)
-                                    is StreamEvent.ContentDelta -> buffer.appendContent(ev.text)
+                                    is StreamEvent.ReasoningDelta -> {
+                                        buffer.showStatus(null)
+                                        reasoning.append(ev.text)
+                                        buffer.appendReasoning(ev.text)
+                                    }
+                                    is StreamEvent.ContentDelta -> {
+                                        buffer.showStatus(null)
+                                        content.append(ev.text)
+                                        buffer.appendContent(ev.text)
+                                    }
+                                    is StreamEvent.ToolCalls -> calls = ev.calls
                                     is StreamEvent.Usage -> usage = ev
                                     is StreamEvent.Finish -> finishReason = ev.reason
                                 }
                             }
-                            break
-                        } catch (e: FireworksException.ContextLengthExceeded) {
-                            if (!buffer.isEmpty()) throw e
-                            request = requests.afterOverflow(e) ?: throw requests.explain(e)
+                        } catch (e: FireworksException) {
+                            if (content.isNotEmpty() || reasoning.isNotEmpty()) throw e
+                            when {
+                                e is FireworksException.ContextLengthExceeded && extra.isNotEmpty() && !trimmed -> {
+                                    trimmed = true
+                                    extra.replaceAll { if (it.toolCallId == null) it else it.copy(content = it.content.take(it.content.length / 3)) }
+                                }
+                                e is FireworksException.ContextLengthExceeded && extra.isEmpty() ->
+                                    base = requests.afterOverflow(e) ?: throw requests.explain(e)
+                                offer && round == 0 && e.refusesTools() -> {
+                                    withoutTools += chat.modelId
+                                    useTools = false
+                                    searchFirst()
+                                }
+                                // Certains modèles exigent leur réflexion entre deux appels d'outils.
+                                extra.isNotEmpty() && !withReasoning && "reasoning" in e.message.orEmpty().lowercase() -> withReasoning = true
+                                else -> throw e
+                            }
+                            continue
                         }
+                        if (calls.isEmpty() || !offer) break
+                        extra += ApiMessage(
+                            "assistant", content.toString(), toolCalls = calls, reasoning = reasoning.toString(),
+                        )
+                        val room = requests.roomForResults(extra, calls.size)
+                        for (call in calls) extra += web.run(call, room, buffer::showStatus)
+                        buffer.nextRound()
+                        round++
                     }
                 } finally {
                     ticker.cancel()
@@ -631,6 +801,11 @@ class ChatEngineImpl(
                 chats.updateStreaming(id, final.content, final.reasoning.ifEmpty { null })
             } catch (e: Exception) {
                 saveError = e
+            }
+            try {
+                session?.trace?.let { chats.setWeb(id, it) }
+            } catch (e: Exception) {
+                saveError = saveError ?: e
             }
             try {
                 chats.finishMessage(

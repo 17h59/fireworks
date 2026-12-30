@@ -84,6 +84,7 @@ private class FakeBackupRepo(
     override suspend fun selectSibling(messageId: String) = TODO()
     override suspend fun deleteSubtree(messageId: String) = TODO()
     override suspend fun recoverInterrupted() = TODO()
+    override suspend fun setWeb(messageId: String, web: app.fwchat.domain.WebTrace) = TODO()
     override fun observeCompactions(chatId: String) = TODO()
     override suspend fun getCompactions(chatId: String) = TODO()
     override suspend fun saveCompaction(anchorMessageId: String, kind: app.fwchat.domain.CompactionKind, summary: String, model: String) = TODO()

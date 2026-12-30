@@ -65,6 +65,9 @@ class FakeSettings(
     override suspend fun setDefaultSystemPrompt(promptId: String?) = Unit
     override suspend fun setModelFilter(filter: app.fwchat.domain.ModelFilter) { state.value = state.value.copy(modelFilter = filter) }
     override suspend fun setAutoCompact(enabled: Boolean) { state.value = state.value.copy(autoCompact = enabled) }
+    override suspend fun setWebSearch(enabled: Boolean) {
+        state.value = state.value.copy(webSearch = enabled, webNoticeAccepted = enabled || state.value.webNoticeAccepted)
+    }
     override suspend fun setDefaultParams(params: GenParams) { state.value = state.value.copy(defaultParams = params) }
 }
 
@@ -222,6 +225,7 @@ class FakeChatRepository : ChatRepository {
         )
     }
 
+    override suspend fun setWeb(messageId: String, web: app.fwchat.domain.WebTrace) { messages[messageId]?.let { messages[messageId] = it.copy(web = web) } }
     override suspend fun editInPlace(messageId: String, content: String, images: List<String>?) = TODO()
 
     override suspend fun editUserAsBranch(messageId: String, newContent: String, images: List<String>?): Message {

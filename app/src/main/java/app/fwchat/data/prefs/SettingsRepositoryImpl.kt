@@ -48,6 +48,8 @@ class SettingsRepositoryImpl(
                 defaultModelIds = models,
                 modelFilter = p[MODEL_FILTER]?.let { f -> ModelFilter.entries.firstOrNull { it.name == f } } ?: ModelFilter.ALL,
                 autoCompact = p[AUTO_COMPACT] ?: false,
+                webSearch = p[WEB_SEARCH] ?: false,
+                webNoticeAccepted = p[WEB_NOTICE] ?: false,
             )
         }
 
@@ -163,6 +165,13 @@ class SettingsRepositoryImpl(
         dataStore.edit { it[AUTO_COMPACT] = enabled }
     }
 
+    override suspend fun setWebSearch(enabled: Boolean) {
+        dataStore.edit {
+            it[WEB_SEARCH] = enabled
+            if (enabled) it[WEB_NOTICE] = true
+        }
+    }
+
     private fun store(provider: Provider): SecretStore =
         secretStores[provider] ?: throw IllegalStateException("Pas de stockage de clé pour $provider")
 
@@ -171,6 +180,8 @@ class SettingsRepositoryImpl(
         val DEFAULT_PARAMS = stringPreferencesKey("default_params_json")
         val MODEL_FILTER = stringPreferencesKey("model_filter")
         val AUTO_COMPACT = booleanPreferencesKey("auto_compact")
+        val WEB_SEARCH = booleanPreferencesKey("web_search")
+        val WEB_NOTICE = booleanPreferencesKey("web_notice_accepted")
         val ACTIVE_PROVIDER = stringPreferencesKey("active_provider")
 
         // Clés historiques conservées pour Fireworks (migration transparente).

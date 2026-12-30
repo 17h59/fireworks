@@ -190,11 +190,13 @@ internal fun LiveBody(entry: LiveEntry, streaming: State<Map<String, StreamingTe
     val content = live?.content ?: entry.fallback
     val parts = entry.markdown.parts(content)
     val block = parts.liveBlock
+    val status = live?.status
     when {
         // Mêmes marges que le rendu final (haut 0, bas = espacement de bloc): pas de saut à la fin du flux.
         block != null -> Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = style.blockSpacing)) {
             MarkdownTail(block = block, fromSlice = parts.liveFromSlice, style = style)
         }
+        status != null -> Unit
         (live?.reasoning).isNullOrEmpty() -> Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
             CircularProgressIndicator(
                 modifier = Modifier.size(18.dp).semantics { contentDescription = "Réponse en cours" },
@@ -203,6 +205,7 @@ internal fun LiveBody(entry: LiveEntry, streaming: State<Map<String, StreamingTe
         }
         else -> Unit // le bloc de réflexion montre déjà l'activité
     }
+    if (status != null) StatusLine(status)
 }
 
 @Composable
@@ -219,6 +222,7 @@ internal fun AssistantFooter(ti: ThreadItem, generating: Boolean, cb: MessageCal
             )
             m.isTruncated() -> TruncatedNotice(m, generating, cb)
         }
+        m.web?.let { WebSources(m.id, it) }
         if (m.status != MessageStatus.ERROR) {
             ConversationFormatter.meta(m)?.let { meta ->
                 Text(

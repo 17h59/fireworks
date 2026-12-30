@@ -196,6 +196,7 @@ fun ChatScreen(
     var showPromptText by rememberSaveable { mutableStateOf(false) }
     var showContext by rememberSaveable { mutableStateOf(false) }
     var showSummary by rememberSaveable { mutableStateOf(false) }
+    var showWebNotice by rememberSaveable { mutableStateOf(false) }
     var showRename by rememberSaveable { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var deleteTarget by rememberSaveable { mutableStateOf<String?>(null) }
@@ -475,6 +476,8 @@ fun ChatScreen(
                     imageActions = if (ui.vision == true) imageActions else null,
                     notes = compactionNotes(ui) + imageNotes(ui, draftText.length),
                     compacting = ui.compacting,
+                    webSearch = ui.webSearch,
+                    onWebSearch = { on -> if (on && !ui.webNoticeAccepted) showWebNotice = true else vm.setWebSearch(on) },
                     onRemoveImage = { vm.images?.remove(it) },
                     onRemoveAllImages = { vm.images?.clear() },
                     onCancelImport = { vm.images?.cancelImport() },
@@ -573,6 +576,15 @@ fun ChatScreen(
 
     // ------------------------------------------------------------------ dialogues
 
+    if (showWebNotice) {
+        WebNoticeDialog(
+            onAccept = {
+                showWebNotice = false
+                vm.setWebSearch(true)
+            },
+            onDismiss = { showWebNotice = false },
+        )
+    }
     if (showPromptText) {
         SystemPromptDialog(
             name = ui.promptName,

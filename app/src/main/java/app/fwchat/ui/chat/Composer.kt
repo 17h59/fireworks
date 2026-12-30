@@ -28,7 +28,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material3.FilledIconToggleButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
@@ -73,6 +77,9 @@ internal fun Composer(
     onCancelImport: () -> Unit = {},
     onOpenImage: (Int) -> Unit = {},
     compacting: CompactionProgress? = null,
+    webSearch: Boolean = false,
+    /** null = pas de bouton. */
+    onWebSearch: ((Boolean) -> Unit)? = null,
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surface,
@@ -111,7 +118,10 @@ internal fun Composer(
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (imageActions != null) ImageButton(imageActions, enabled = images.importing == null)
+                Row {
+                    if (imageActions != null) ImageButton(imageActions, enabled = images.importing == null)
+                    if (onWebSearch != null) WebButton(webSearch, onWebSearch)
+                }
                 TextField(
                     value = text,
                     onValueChange = onTextChange,
@@ -175,6 +185,21 @@ private fun ImportLine(progress: ImportProgress, onCancel: () -> Unit) {
         )
         TextButton(onClick = onCancel) { Text("Annuler") }
     }
+}
+
+@Composable
+private fun WebButton(on: Boolean, onChange: (Boolean) -> Unit) {
+    FilledIconToggleButton(
+        checked = on,
+        onCheckedChange = onChange,
+        modifier = Modifier.padding(vertical = 2.dp).size(48.dp).padding(4.dp),
+        colors = IconButtonDefaults.filledIconToggleButtonColors(
+            containerColor = Color.Transparent,
+            contentColor = LocalContentColor.current,
+            checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        ),
+    ) { Icon(Icons.Outlined.Language, contentDescription = "Recherche web") }
 }
 
 @Composable

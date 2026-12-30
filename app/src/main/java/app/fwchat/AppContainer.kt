@@ -12,6 +12,7 @@ import app.fwchat.data.net.BillingRepositoryImpl
 import app.fwchat.data.net.ChatEngineImpl
 import app.fwchat.data.net.FileBillingStore
 import app.fwchat.data.net.CompactModelCache
+import app.fwchat.data.net.ExaWebTools
 import app.fwchat.data.net.FeatherlessApiImpl
 import app.fwchat.data.net.FileModelCache
 import app.fwchat.data.net.FilePlanCache
@@ -137,6 +138,7 @@ class AppContainer(context: Context) {
         scope = appScope,
         awaitReady = { recovered.await() },
         planner = imagePlanner,
+        web = ExaWebTools(httpClient),
     )
 
     init {

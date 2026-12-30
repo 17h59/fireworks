@@ -108,6 +108,8 @@ data class ChatUiState(
     val compaction: PlacedCompaction? = null,
     val compacting: CompactionProgress? = null,
     val autoCompact: Boolean = false,
+    val webSearch: Boolean = false,
+    val webNoticeAccepted: Boolean = false,
 ) {
     /** Reste-t-il quelque chose à résumer (hors des deux derniers échanges)? */
     val canCompact: Boolean
@@ -272,7 +274,7 @@ class ChatViewModel(
         }
         // Valeurs par défaut globales (réglages): une panne de lecture ne doit jamais casser l'écran.
         val defaults = settings.settings
-            .map { Defaults(it.defaultParams, it.defaultSystemPromptId, it.activeProvider, it.providersWithKey, it.modelFilter, it.autoCompact) }
+            .map { Defaults(it.defaultParams, it.defaultSystemPromptId, it.activeProvider, it.providersWithKey, it.modelFilter, it.autoCompact, it.webSearch, it.webNoticeAccepted) }
             .distinctUntilChanged()
             .catch { emit(Defaults(AppDefaults.GEN_PARAMS, null)) }
             .onStart { emit(Defaults(AppDefaults.GEN_PARAMS, null)) }
@@ -305,6 +307,8 @@ class ChatViewModel(
         val providersWithKey: Set<Provider> = emptySet(),
         val modelFilter: ModelFilter = ModelFilter.ALL,
         val autoCompact: Boolean = false,
+        val webSearch: Boolean = false,
+        val webNoticeAccepted: Boolean = false,
     )
 
     private data class ModelLists(val active: List<ModelInfo>, val owner: List<ModelInfo>, val plan: PlanInfo?)
@@ -343,6 +347,8 @@ class ChatViewModel(
                 canSend = c.meta.ready && d.modelId != null && !c.meta.sending,
                 defaultParams = defaults.params,
                 defaultPromptId = defaults.promptId,
+                webSearch = defaults.webSearch,
+                webNoticeAccepted = defaults.webNoticeAccepted,
             )
         }
         val chat = (c.load as? ChatLoad.Loaded)?.chat
@@ -376,6 +382,8 @@ class ChatViewModel(
             defaultParams = defaults.params,
             defaultPromptId = defaults.promptId,
             autoCompact = defaults.autoCompact,
+            webSearch = defaults.webSearch,
+            webNoticeAccepted = defaults.webNoticeAccepted,
         )
     }
 
@@ -604,6 +612,10 @@ class ChatViewModel(
 
     fun setAutoCompact(enabled: Boolean) {
         scope.launch { runCatchingNotice { settings.setAutoCompact(enabled) } }
+    }
+
+    fun setWebSearch(enabled: Boolean) {
+        scope.launch { runCatchingNotice { settings.setWebSearch(enabled) } }
     }
 
     // ------------------------------------------------------------------ thinking

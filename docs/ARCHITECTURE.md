@@ -85,6 +85,28 @@ observés par les ViewModels ; la génération vit dans un scope applicatif (`Ch
 - `EngineEvent.Error` porte le `chatId` : l'UI n'affiche en snackbar que les erreurs du chat visible, et pas celles
   déjà visibles dans le fil.
 
+## Contexte et compactage
+
+- `ContextEstimator` : la dernière requête est **mesurée** (`usage` du service), la prochaine est estimée avec le rapport
+  caractères/token observé dans ce chat.
+- `CompactionPlanner` choisit la coupe (les derniers échanges restent entiers), `ConversationCompactor` écrit le résumé avec le
+  modèle du chat (`CompactionPrompts`, par morceaux si besoin). Table `compactions` (migration 2 → 3) : un résumé est ancré à un
+  message, donc propre à sa branche ; les messages ne sont jamais modifiés. Le prompt système reste intact, le résumé part dans
+  le premier tour utilisateur.
+
+## Recherche web
+
+- `WebTools` (domaine) isole le service ; `ExaWebTools` appelle le serveur MCP public d'Exa, un appel à la fois, avec une seule
+  relance sur 429. Seuls la requête ou l'adresse partent.
+- `WebSession` (une par réponse) décrit `web_search` et `read_page`, exécute les appels et limite à 6 appels et 4 tours. Date et
+  règles de citation sont dans la description des outils, **jamais** dans le prompt système. Globe éteint, les requêtes sont
+  identiques à l'octet près à celles d'avant.
+- **Injection de prompt** : les résultats sont balisés comme données non fiables, et `UrlGate` n'autorise que les adresses vues
+  dans une recherche ou écrites par toi, sans adresse locale. Une page piégée ne peut donc pas faire sortir un texte du chat
+  dans une adresse inventée. Elle peut encore influencer les mots d'une recherche suivante.
+- Modèle sans outils, ou service qui les refuse : un appel court choisit la recherche, et les résultats rejoignent la requête.
+- `messages.web` (migration 3 → 4) garde recherches et sources ; les résultats ne sont pas renvoyés aux tours suivants.
+
 ## Images
 
 - **Stockage** : `ImageFileStore` écrit des JPEG immuables `filesDir/images/<uuid>.jpg` (grand côté 1568 px, qualité 85,

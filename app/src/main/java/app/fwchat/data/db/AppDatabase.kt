@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [ChatEntity::class, MessageEntity::class, SystemPromptEntity::class, CompactionEntity::class],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -43,7 +43,14 @@ internal val MIGRATION_2_3 = object : Migration(2, 3) {
     }
 }
 
-internal val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+/** Recherches web des réponses. */
+internal val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE messages ADD COLUMN web TEXT NOT NULL DEFAULT ''")
+    }
+}
+
+internal val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
 
 /** Base de production (fichier). */
 fun AppDatabase.Companion.build(context: Context): AppDatabase =

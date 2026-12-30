@@ -121,6 +121,9 @@ interface MessageDao {
     @Query("UPDATE messages SET images = :images WHERE id = :id")
     suspend fun setImages(id: String, images: String)
 
+    @Query("UPDATE messages SET web = :web WHERE id = :id")
+    suspend fun setWeb(id: String, web: String)
+
     /** Colonnes `images` non vides de toute la base. */
     @Query("SELECT images FROM messages WHERE images != ''")
     suspend fun allImages(): List<String>

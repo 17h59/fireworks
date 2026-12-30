@@ -1,5 +1,6 @@
 package app.fwchat.data.net
 
+import app.fwchat.data.DataJson
 import app.fwchat.domain.ApiImage
 import app.fwchat.domain.ApiMessage
 import app.fwchat.domain.ChatRequest
@@ -32,6 +33,41 @@ internal fun JsonObjectBuilder.putContent(m: ApiMessage) {
             addJsonObject {
                 put("type", "image_url")
                 putJsonObject("image_url") { put("url", image.token) }
+            }
+        }
+    }
+}
+
+/** Un message entier. Sans outils, le résultat est exactement `role` puis `content`. */
+internal fun JsonObjectBuilder.putMessage(m: ApiMessage) {
+    put("role", m.role)
+    putContent(m)
+    m.reasoning?.let { put("reasoning_content", it) }
+    if (m.toolCalls.isNotEmpty()) putJsonArray("tool_calls") {
+        m.toolCalls.forEach { call ->
+            addJsonObject {
+                put("id", call.id)
+                put("type", "function")
+                putJsonObject("function") {
+                    put("name", call.name)
+                    put("arguments", call.arguments)
+                }
+            }
+        }
+    }
+    m.toolCallId?.let { put("tool_call_id", it) }
+}
+
+internal fun JsonObjectBuilder.putTools(request: ChatRequest) {
+    if (request.tools.isNotEmpty()) putJsonArray("tools") {
+        request.tools.forEach { tool ->
+            addJsonObject {
+                put("type", "function")
+                putJsonObject("function") {
+                    put("name", tool.name)
+                    put("description", tool.description)
+                    put("parameters", DataJson.parseToJsonElement(tool.parameters))
+                }
             }
         }
     }

@@ -108,4 +108,28 @@ class MigrationTest {
             db.close()
         }
     }
+
+    @Test
+    fun version3KeepsSummariesAndGainsWebSources() = runBlocking {
+        val v3 = create(3, "migration3.db")
+        v3.insert("chats", mapOf("id" to "c", "title" to "T", "modelId" to "m", "selectedRootId" to "u"))
+        v3.insert("messages", mapOf("id" to "u", "chatId" to "c", "role" to "USER", "content" to "q", "status" to "COMPLETE"))
+        v3.insert("compactions", mapOf("id" to "k", "chatId" to "c", "anchorMessageId" to "u", "kind" to "STORY", "summary" to "S"))
+        v3.close()
+        val db = Room.databaseBuilder(context, AppDatabase::class.java, "migration3.db").addMigrations(*MIGRATIONS).build()
+        try {
+            val repo = ChatRepositoryImpl(db)
+            assertEquals("S", repo.getCompactions("c").single().summary)
+            assertEquals(null, repo.getMessage("u")!!.web)
+            val web = app.fwchat.domain.WebTrace(listOf("q"), listOf(app.fwchat.domain.WebSource("Titre, « a »", "https://a.fr")))
+            repo.setWeb("u", web)
+            assertEquals(web, repo.getMessage("u")!!.web)
+            assertEquals("suit les forks", web, repo.getActivePath(repo.fork("c", "u")).single().web)
+            val json = repo.exportAll()
+            repo.importAll(json, replace = true)
+            assertEquals(web, repo.getMessage("u")!!.web)
+        } finally {
+            db.close()
+        }
+    }
 }

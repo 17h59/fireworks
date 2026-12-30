@@ -59,6 +59,8 @@ data class MessageEntity(
     val reasoningTokens: Int?,
     /** Noms de fichiers d'images, séparés par des virgules (vide = aucune). */
     @ColumnInfo(defaultValue = "") val images: String = "",
+    /** [app.fwchat.domain.WebTrace] en JSON (vide = aucune recherche). */
+    @ColumnInfo(defaultValue = "") val web: String = "",
 )
 
 @Entity(

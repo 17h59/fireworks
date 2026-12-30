@@ -181,24 +181,8 @@ internal class ConversationCompactor(
         return text to images
     }
 
-    private fun request(messages: List<ApiMessage>, maxTokens: Int, effort: Boolean): ChatRequest {
-        val params = GenParams(temperature = TEMPERATURE, maxTokens = maxTokens)
-        if (!effort) return ChatRequest(modelId, messages, params)
-        return when (provider) {
-            Provider.NANOGPT -> {
-                val supported = info?.reasoningEfforts
-                val value = if (supported.isNullOrEmpty()) null else {
-                    ReasoningEffortMapping.resolve(ReasoningEffort.NONE, supported) ?: ReasoningEffortMapping.resolve(ReasoningEffort.LOW, supported)
-                }
-                ChatRequest(modelId, messages, params, reasoningEffort = value)
-            }
-            Provider.FIREWORKS -> ChatRequest(
-                modelId, messages,
-                params.copy(reasoningEffort = if (GenParamsCompat.supportsNoReasoning(modelId)) ReasoningEffort.NONE else ReasoningEffort.LOW),
-            )
-            Provider.FEATHERLESS -> ChatRequest(modelId, messages, params.copy(reasoningEffort = ReasoningEffort.NONE))
-        }
-    }
+    private fun request(messages: List<ApiMessage>, maxTokens: Int, effort: Boolean): ChatRequest =
+        auxiliaryRequest(modelId, info, messages, GenParams(temperature = TEMPERATURE, maxTokens = maxTokens), lowEffort = effort)
 
     private companion object {
         const val UNKNOWN_CONTEXT = 32_768
@@ -211,5 +195,26 @@ internal class ConversationCompactor(
         const val TEMPERATURE = 0.4
         const val WORDS_PER_TOKEN = 0.6
         const val MAX_TRIES = 3
+    }
+}
+
+/** Requête de service (résumé, choix d'une recherche): le moins de réflexion que le modèle accepte. */
+internal fun auxiliaryRequest(
+    modelId: String, info: ModelInfo?, messages: List<ApiMessage>, params: GenParams, lowEffort: Boolean = true,
+): ChatRequest {
+    if (!lowEffort) return ChatRequest(modelId, messages, params)
+    return when (Provider.fromModelId(modelId)) {
+        Provider.NANOGPT -> {
+            val supported = info?.reasoningEfforts
+            val value = if (supported.isNullOrEmpty()) null else {
+                ReasoningEffortMapping.resolve(ReasoningEffort.NONE, supported) ?: ReasoningEffortMapping.resolve(ReasoningEffort.LOW, supported)
+            }
+            ChatRequest(modelId, messages, params, reasoningEffort = value)
+        }
+        Provider.FIREWORKS -> ChatRequest(
+            modelId, messages,
+            params.copy(reasoningEffort = if (GenParamsCompat.supportsNoReasoning(modelId)) ReasoningEffort.NONE else ReasoningEffort.LOW),
+        )
+        Provider.FEATHERLESS -> ChatRequest(modelId, messages, params.copy(reasoningEffort = ReasoningEffort.NONE))
     }
 }

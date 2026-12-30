@@ -1,6 +1,7 @@
 package app.fwchat.data.repo
 
 import app.fwchat.domain.GenParams
+import app.fwchat.domain.WebTrace
 import kotlinx.serialization.Serializable
 
 /** Format de sauvegarde JSON versionné. Champs inconnus ignorés à l'import (compatibilité ascendante). */
@@ -76,4 +77,5 @@ internal data class BackupMessage(
     val reasoningTokens: Int? = null,
     /** Depuis la version 2: noms des entrées `images/…` de l'archive. */
     val images: List<String> = emptyList(),
+    val web: WebTrace? = null,
 )

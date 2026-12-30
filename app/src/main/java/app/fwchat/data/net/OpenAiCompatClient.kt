@@ -4,6 +4,7 @@ import app.fwchat.data.DataJson
 import app.fwchat.domain.ChatRequest
 import app.fwchat.domain.FireworksException
 import app.fwchat.domain.StreamEvent
+import app.fwchat.domain.ToolCall
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ProducerScope
@@ -189,6 +190,27 @@ internal abstract class OpenAiCompatClient(
     ) : EventSourceListener() {
         private var finishReason: String? = null
         private var ended = false
+        /** Appels d'outils reconstitués morceau par morceau, par index. */
+        private val toolCalls = java.util.TreeMap<Int, PendingCall>()
+
+        private class PendingCall(var id: String = "", var name: String = "", val arguments: StringBuilder = StringBuilder())
+
+        private fun onToolCalls(parts: JsonArray) {
+            for (part in parts) {
+                val o = part as? JsonObject ?: continue
+                val id = o.str("id").orEmpty()
+                // Sans index (rare): un nouvel id ouvre un nouvel appel, sinon c'est la suite du dernier.
+                val index = o.int("index")
+                    ?: toolCalls.entries.firstOrNull { id.isNotEmpty() && it.value.id == id }?.key
+                    ?: if (id.isNotEmpty() || toolCalls.isEmpty()) toolCalls.size else toolCalls.lastKey()
+                val call = toolCalls.getOrPut(index) { PendingCall() }
+                if (id.isNotEmpty()) call.id = id
+                o.obj("function")?.let { f ->
+                    f.str("name")?.takeIf { it.isNotEmpty() }?.let { call.name = it }
+                    f.str("arguments")?.let { call.arguments.append(it) } ?: f.obj("arguments")?.let { call.arguments.append(it.toString()) }
+                }
+            }
+        }
 
         override fun onEvent(eventSource: EventSource, id: String?, type: String?, data: String) {
             if (ended) return
@@ -211,6 +233,7 @@ internal abstract class OpenAiCompatClient(
                 if (!reasoning.isNullOrEmpty()) out.trySend(StreamEvent.ReasoningDelta(reasoning))
                 val content = delta?.str("content")
                 if (!content.isNullOrEmpty()) out.trySend(StreamEvent.ContentDelta(content))
+                (delta?.get("tool_calls") as? JsonArray)?.let(::onToolCalls)
                 choice.str("finish_reason")?.let { finishReason = it }
             }
             obj.obj("usage")?.let { u ->
@@ -256,6 +279,8 @@ internal abstract class OpenAiCompatClient(
 
         private fun finish() {
             ended = true
+            val calls = toolCalls.map { (i, c) -> ToolCall(c.id.ifEmpty { "call_$i" }, c.name, c.arguments.toString()) }.filter { it.name.isNotEmpty() }
+            if (calls.isNotEmpty()) out.trySend(StreamEvent.ToolCalls(calls))
             out.trySend(StreamEvent.Finish(finishReason))
             out.close()
         }

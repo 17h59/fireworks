@@ -4,7 +4,17 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 
-data class ApiMessage(val role: String, val content: String, val images: List<ApiImage> = emptyList())
+data class ApiMessage(
+    val role: String,
+    val content: String,
+    val images: List<ApiImage> = emptyList(),
+    /** Assistant: appels d'outils demandés pendant ce même tour. */
+    val toolCalls: List<ToolCall> = emptyList(),
+    /** Rôle « tool »: appel auquel ce message répond. */
+    val toolCallId: String? = null,
+    /** Réflexion renvoyée au modèle; seulement s'il l'exige entre deux appels d'outils. */
+    val reasoning: String? = null,
+)
 
 data class ChatRequest(
     val model: String,
@@ -16,11 +26,15 @@ data class ChatRequest(
      * null = non envoyé. Ignoré par les autres fournisseurs, qui lisent [params].
      */
     val reasoningEffort: String? = null,
+    /** Vide = rien n'est ajouté à la requête. */
+    val tools: List<ToolSpec> = emptyList(),
 )
 
 sealed interface StreamEvent {
     data class ReasoningDelta(val text: String) : StreamEvent
     data class ContentDelta(val text: String) : StreamEvent
+    /** Le modèle veut utiliser des outils; envoyé une fois, complet, juste avant [Finish]. */
+    data class ToolCalls(val calls: List<ToolCall>) : StreamEvent
     data class Usage(val promptTokens: Int?, val completionTokens: Int?, val reasoningTokens: Int?) : StreamEvent
     data class Finish(val reason: String?) : StreamEvent
 }

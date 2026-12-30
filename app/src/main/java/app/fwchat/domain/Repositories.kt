@@ -37,6 +37,8 @@ interface ChatRepository {
         messageId: String, status: MessageStatus, finishReason: String?, error: String?,
         promptTokens: Int?, completionTokens: Int?, reasoningTokens: Int?,
     )
+    /** Recherches et sources web d'une réponse. */
+    suspend fun setWeb(messageId: String, web: WebTrace)
     /** Modifie le contenu sans créer de branche ni régénérer; edited = true. [images] null = inchangées. */
     suspend fun editInPlace(messageId: String, content: String, images: List<String>? = null)
     /** Édition d'un message utilisateur avec renvoi: nouveau frère (même parent), sélectionné. Retourne le nouveau message. [images] null = les mêmes. */
@@ -94,6 +96,10 @@ data class AppSettings(
     val modelFilter: ModelFilter = ModelFilter.ALL,
     /** Compacter après une réponse quand le contexte est presque plein. Un dépassement compacte toujours, même sans cela. */
     val autoCompact: Boolean = false,
+    /** Le modèle peut chercher sur le web. */
+    val webSearch: Boolean = false,
+    /** L'utilisateur a accepté l'avis sur le service de recherche externe. */
+    val webNoticeAccepted: Boolean = false,
 )
 
 interface SettingsRepository {
@@ -111,6 +117,8 @@ interface SettingsRepository {
     suspend fun setDefaultParams(params: GenParams)
     suspend fun setModelFilter(filter: ModelFilter)
     suspend fun setAutoCompact(enabled: Boolean)
+    /** Activer vaut acceptation de l'avis (voir [AppSettings.webNoticeAccepted]). */
+    suspend fun setWebSearch(enabled: Boolean)
 }
 
 /** Clé du fournisseur actif (raccourci). */

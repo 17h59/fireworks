@@ -54,7 +54,7 @@ object CompactionText {
     }
 
     /** Réflexion écrite dans le texte par certains modèles, retirée du résumé. */
-    private val THINK = Regex("^\\s*<think(?:ing)?>.*?</think(?:ing)?>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+    val THINK = Regex("^\\s*<think(?:ing)?>.*?</think(?:ing)?>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
     private val STORY_HEADING = Regex("^[#* ]+(?:trame|personnages|sc[èe]ne|plot|characters|current scene)", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
     private val TYPE = Regex("^[\\s*#`]*TYPE\\s*:?[\\s*]*:?\\s*(HISTOIRE|DISCUSSION)[\\s*`.]*(?:\\n|$)", RegexOption.IGNORE_CASE)
 

@@ -49,7 +49,7 @@ object ContextEstimator {
 
         // Le plus sûr: partir de la dernière mesure et n'estimer que ce qui a été ajouté depuis.
         val start = (current?.anchorIndex ?: -1) + 1
-        val from = path.indices.lastOrNull { path[it].isMeasured() && comparable(it) && it >= start } ?: -1
+        val from = path.indices.lastOrNull { path[it].isReusable() && comparable(it) && it >= start } ?: -1
         val untouched = from >= 0 && !path[from].edited &&
             path.subList(start, from).none { it.edited && it.updatedAt > path[from].updatedAt }
         val next = if (untouched) {
@@ -70,6 +70,9 @@ object ContextEstimator {
 
     private fun Message.isMeasured() = role == Role.ASSISTANT && (promptTokens ?: 0) > 0
 
+    /** Avec une recherche web, les tokens lus comptent des pages qui ne seront pas renvoyées. */
+    private fun Message.isReusable() = isMeasured() && web == null
+
     /** Instant de la réponse du serveur ([Message.updatedAt] bouge ensuite si le texte est modifié à la main). */
     private fun Message.measuredAt() = if (edited) createdAt else updatedAt
 
@@ -80,7 +83,7 @@ object ContextEstimator {
 
         fun calibrate(): Double {
             for (i in path.indices.reversed()) {
-                if (!path[i].isMeasured()) continue
+                if (!path[i].isReusable()) continue
                 val compaction = appliedAt(i)
                 val sent = path.subList((compaction?.anchorIndex ?: -1) + 1, i)
                 if (sent.any { it.images.isNotEmpty() }) continue

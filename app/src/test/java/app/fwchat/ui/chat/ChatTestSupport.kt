@@ -134,6 +134,7 @@ class MemChatRepo(val log: MutableList<String> = mutableListOf()) : ChatReposito
         promptTokens: Int?, completionTokens: Int?, reasoningTokens: Int?,
     ) = Unit
 
+    override suspend fun setWeb(messageId: String, web: app.fwchat.domain.WebTrace) = Unit
     override suspend fun editInPlace(messageId: String, content: String, images: List<String>?) {
         log += "editInPlace"
         inPlaceEdits += messageId to content

@@ -8,6 +8,8 @@ import app.fwchat.data.DataJson
 import app.fwchat.data.db.MessageEntity
 import app.fwchat.data.db.SystemPromptEntity
 import app.fwchat.data.db.decodeParams
+import app.fwchat.data.db.decodeWeb
+import app.fwchat.data.db.encodeWeb
 import app.fwchat.data.db.joinImages
 import app.fwchat.data.db.splitImages
 import app.fwchat.data.encodeParams
@@ -26,6 +28,7 @@ import app.fwchat.domain.PromptFamily
 import app.fwchat.domain.Role
 import app.fwchat.domain.SystemPrompt
 import app.fwchat.domain.ThreadItem
+import app.fwchat.domain.WebTrace
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.UUID
@@ -198,6 +201,8 @@ class ChatRepositoryImpl(
             if (changed > 0) messages.get(messageId)?.let { chats.touch(it.chatId, t) }
         }
     }
+
+    override suspend fun setWeb(messageId: String, web: WebTrace) = messages.setWeb(messageId, encodeWeb(web))
 
     override suspend fun editInPlace(messageId: String, content: String, images: List<String>?) {
         val before = db.withTransaction {
@@ -491,6 +496,7 @@ private fun MessageEntity.toBackup() = BackupMessage(
     completionTokens = completionTokens,
     reasoningTokens = reasoningTokens,
     images = splitImages(images),
+    web = decodeWeb(web),
 )
 
 private fun BackupMessage.toEntityOrNull(chatId: String): MessageEntity? {
@@ -515,6 +521,7 @@ private fun BackupMessage.toEntityOrNull(chatId: String): MessageEntity? {
         completionTokens = completionTokens,
         reasoningTokens = reasoningTokens,
         images = joinImages(images),
+        web = encodeWeb(web),
     )
 }
 

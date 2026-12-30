@@ -199,6 +199,8 @@ data class Message(
     val reasoningTokens: Int?,
     /** Images jointes (message utilisateur), dans l'ordre: noms dans [ImageStore]. */
     val images: List<String> = emptyList(),
+    /** Recherches web faites pour cette réponse (assistant), null = aucune. */
+    val web: WebTrace? = null,
 )
 
 /** Un message du chemin actif + ses frères (pour les flèches < 2/3 >). */
@@ -212,4 +214,9 @@ data class ThreadItem(
 }
 
 /** Texte en cours de streaming, tenu en mémoire (la DB n'est mise à jour que par checkpoints). */
-data class StreamingText(val content: String, val reasoning: String)
+data class StreamingText(
+    val content: String,
+    val reasoning: String,
+    /** Action en cours (« Recherche : … »), null = le modèle écrit ou réfléchit. */
+    val status: String? = null,
+)

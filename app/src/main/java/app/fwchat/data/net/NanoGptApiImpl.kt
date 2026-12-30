@@ -220,10 +220,7 @@ internal class NanoGptApiImpl(
                 put("model", apiModelId(request.model))
                 putJsonArray("messages") {
                     request.messages.forEach { m ->
-                        addJsonObject {
-                            put("role", m.role)
-                            putContent(m)
-                        }
+                        addJsonObject { putMessage(m) }
                     }
                 }
                 put("stream", true)
@@ -239,6 +236,7 @@ internal class NanoGptApiImpl(
                 p.repetitionPenalty?.let { put("repetition_penalty", it) }
                 p.seed?.let { put("seed", it) }
                 request.reasoningEffort?.let { put("reasoning_effort", it) }
+                putTools(request)
             }.toString()
         }
     }

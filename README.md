@@ -23,6 +23,11 @@ paramètres de génération, raisonnement visible, coûts.
 - Actions sous chaque message : copier, modifier, régénérer, nouveau chat à partir d'ici, supprimer.
 - **Images** : jusqu'à 50 par message pour les modèles compatibles (« vision »), dans l'ordre choisi. De quoi faire lire
   un chapitre de BD à l'IA. Visionneuse plein écran avec zoom.
+- **Recherche web** : bouton globe à côté du champ (désactivé par défaut). L'IA cherche et lit des pages quand c'est utile,
+  avec ses **sources** sous la réponse. Marche avec tous les services, même pour les modèles sans outils.
+- **Compteur de contexte** : tokens lus et écrits sous chaque réponse, et jauge de remplissage au-dessus du champ.
+- **Compactage** : quand un chat devient long, l'IA résume le début et garde les derniers échanges mot pour mot. Un mode
+  **Histoire** conserve la trame, les personnages et le style. Automatique au plafond, ou plus tôt si tu l'actives.
 - Sauvegarde et restauration de tout (chats, images, prompts) dans un fichier `.zip`.
 
 **Trois fournisseurs, un geste pour changer**
@@ -87,7 +92,10 @@ chaque version s'installe par-dessus la précédente sans perdre tes données.
 
 ## Confidentialité et sécurité
 
-- Aucune télémétrie, aucun serveur tiers. Permissions : `INTERNET`, plus un service de premier plan et les
+- Aucune télémétrie. Aucun serveur tiers, sauf si tu actives la **recherche web** : les mots recherchés (choisis par l'IA à
+  partir de la discussion) et l'adresse des pages lues passent alors par [Exa](https://exa.ai). La conversation ne lui est
+  jamais envoyée. L'IA ne peut lire que des pages issues d'une recherche ou dont tu as écrit l'adresse.
+- Permissions : `INTERNET`, plus un service de premier plan et les
   notifications pour que les réponses longues continuent quand tu changes d'application.
 - Clé API chiffrée (AES-256/GCM, Android Keystore), exclue des sauvegardes Android (`allowBackup=false`).
 - HTTPS uniquement. L'APK est signé avec une clé de debug **publique** versionnée dans le dépôt (pour que les mises à jour

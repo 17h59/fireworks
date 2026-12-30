@@ -115,6 +115,9 @@ class FakeSettingsRepo(
     }
     override suspend fun setModelFilter(filter: app.fwchat.domain.ModelFilter) { state.value = state.value.copy(modelFilter = filter) }
     override suspend fun setAutoCompact(enabled: Boolean) { state.value = state.value.copy(autoCompact = enabled) }
+    override suspend fun setWebSearch(enabled: Boolean) {
+        state.value = state.value.copy(webSearch = enabled, webNoticeAccepted = enabled || state.value.webNoticeAccepted)
+    }
     override suspend fun setDefaultParams(params: GenParams) { state.value = state.value.copy(defaultParams = params) }
 }
 
@@ -235,6 +238,7 @@ class FakeChatRepoForDrawer(initial: List<ChatSummary> = emptyList()) : ChatRepo
         messageId: String, status: MessageStatus, finishReason: String?, error: String?,
         promptTokens: Int?, completionTokens: Int?, reasoningTokens: Int?,
     ) = TODO()
+    override suspend fun setWeb(messageId: String, web: app.fwchat.domain.WebTrace) = TODO()
     override suspend fun editInPlace(messageId: String, content: String, images: List<String>?) = TODO()
     override suspend fun editUserAsBranch(messageId: String, newContent: String, images: List<String>?): Message = TODO()
     override suspend fun addAssistantSibling(messageId: String, modelId: String): Message = TODO()

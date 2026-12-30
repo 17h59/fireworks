@@ -15,6 +15,31 @@ Voir [Clés et services](#clés-et-services) pour en utiliser plusieurs.
 - Le bouton d'envoi devient **■** pendant la génération : il l'arrête en conservant le texte déjà reçu.
 - La génération continue si tu quittes l'app (une notification discrète « Réponse en cours… » s'affiche).
 
+## Chercher sur le web
+
+Le **globe** à gauche du champ active la recherche web, pour tous les chats, jusqu'à ce que tu le désactives.
+
+- L'IA décide elle-même quand chercher et quelles pages lire (six appels au plus par réponse). L'avancement s'affiche dans la
+  réponse : « Recherche : … », « Lecture : … ». **■** arrête tout et garde le texte déjà écrit.
+- Sous la réponse, **N sources** se déplie : mots recherchés et pages trouvées, à toucher pour les ouvrir.
+- Pour faire lire une page précise, colle son adresse dans ton message.
+- Certains modèles ne savent pas se servir d'outils : l'app fait alors une seule recherche avant la réponse.
+- Les mots recherchés et les adresses lues passent par Exa (exa.ai), un service externe gratuit et sans compte. S'il est
+  saturé, l'IA te le dit : réessaie un peu plus tard. Chaque recherche consomme aussi des tokens chez ton service d'IA.
+
+## Suivre et compacter le contexte
+
+Sous chaque réponse, **↑** indique les tokens lus par l'IA et **↓** ceux qu'elle a écrits. La jauge au-dessus du champ montre
+la place prise dans le contexte du modèle ; « ~ » signale une estimation. Touche-la pour ouvrir le détail et compacter.
+
+- **Compacter** : le début du chat est résumé, et les derniers échanges restent mot pour mot. Rien n'est effacé : tu gardes tous
+  tes messages à l'écran, seul ce qui est envoyé à l'IA change.
+- **Histoire** ou **Discussion** : l'app choisit, tu peux changer. Le mode Histoire garde la trame, les personnages, les
+  détails à respecter et le style d'écriture.
+- Un repère dans le chat marque la limite. Touche-le pour lire le résumé, le corriger, le refaire ou l'annuler.
+- **Au plafond**, l'app compacte toujours toute seule. **Compactage automatique** (désactivé par défaut) le fait plus tôt.
+- Chaque branche a son propre résumé. Le résumé est écrit par le modèle du chat et consomme donc des tokens.
+
 ## Envoyer des images
 
 Le bouton image apparaît à gauche du champ quand le modèle du chat lit les images (repère-le dans le sélecteur de modèle).

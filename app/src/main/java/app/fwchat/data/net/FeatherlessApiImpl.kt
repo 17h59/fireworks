@@ -205,10 +205,7 @@ internal class FeatherlessApiImpl(
                 put("model", request.model)
                 putJsonArray("messages") {
                     request.messages.forEach { m ->
-                        addJsonObject {
-                            put("role", m.role)
-                            putContent(m)
-                        }
+                        addJsonObject { putMessage(m) }
                     }
                 }
                 put("stream", true)
@@ -231,6 +228,7 @@ internal class FeatherlessApiImpl(
                         put("do_reasoning", false)
                     }
                 }
+                putTools(request)
             }.toString()
         }
     }

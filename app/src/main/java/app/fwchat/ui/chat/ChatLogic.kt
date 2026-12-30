@@ -104,6 +104,10 @@ object ConversationFormatter {
             }
             val text = m.plainText(live[m.id]?.content ?: m.content)
             append(text.trimEnd())
+            m.web?.sources?.takeIf { it.isNotEmpty() }?.let { sources ->
+                append("\n\nSources :")
+                sources.forEach { append("\n- ").append(it.title).append(" : ").append(it.url) }
+            }
             when (m.status) {
                 MessageStatus.ERROR -> append("\n[Erreur : ").append(m.error ?: "inconnue").append(']')
                 MessageStatus.INTERRUPTED -> append("\n[Interrompu]")
