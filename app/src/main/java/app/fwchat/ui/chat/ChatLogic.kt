@@ -8,7 +8,7 @@ import app.fwchat.domain.StreamingText
 import app.fwchat.domain.SystemPrompt
 import app.fwchat.domain.plainText
 import app.fwchat.domain.shortModelName
-import app.fwchat.ui.common.formatInt
+import app.fwchat.ui.common.formatTokens
 import app.fwchat.ui.prompts.resolvePlaceholders
 import java.time.ZonedDateTime
 
@@ -113,13 +113,20 @@ object ConversationFormatter {
         }
     }.trimEnd() + "\n"
 
-    /** Ligne discrète sous une réponse terminée: « glm-5p3 · 1 240 tokens ». */
-    fun meta(message: Message): String? {
-        val parts = ArrayList<String>(3)
-        message.modelId?.let { parts += shortModelName(it) }
-        message.completionTokens?.let { parts += "${formatInt(it)} tokens" }
-        if (message.isTruncated()) parts += "tronquée"
-        if (message.edited) parts += "modifié"
+    /** Ligne discrète sous une réponse terminée: « glm-5p3 · ↑ 12,4k ↓ 1,2k » (tokens lus, écrits). */
+    fun meta(message: Message): String? = line(message, "↑ ", " ↓ ", "↓ ")
+
+    /** La même ligne pour les lecteurs d'écran. */
+    fun metaDescription(message: Message): String? = line(message, "tokens lus : ", ", écrits : ", "tokens écrits : ")
+
+    private fun line(m: Message, read: String, thenWritten: String, written: String): String? {
+        val parts = ArrayList<String>(4)
+        m.modelId?.let { parts += shortModelName(it) }
+        val tokens = m.promptTokens?.let { read + formatTokens(it) }.orEmpty() +
+            m.completionTokens?.let { (if (m.promptTokens != null) thenWritten else written) + formatTokens(it) }.orEmpty()
+        if (tokens.isNotEmpty()) parts += tokens
+        if (m.isTruncated()) parts += "tronquée"
+        if (m.edited) parts += "modifié"
         return if (parts.isEmpty()) null else parts.joinToString(" · ")
     }
 }

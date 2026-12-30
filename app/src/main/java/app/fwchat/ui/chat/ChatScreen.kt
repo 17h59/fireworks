@@ -194,6 +194,7 @@ fun ChatScreen(
     var showPrompts by rememberSaveable { mutableStateOf(false) }
     var showParams by rememberSaveable { mutableStateOf(false) }
     var showPromptText by rememberSaveable { mutableStateOf(false) }
+    var showContext by rememberSaveable { mutableStateOf(false) }
     var showRename by rememberSaveable { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var deleteTarget by rememberSaveable { mutableStateOf<String?>(null) }
@@ -405,6 +406,9 @@ fun ChatScreen(
                     onPrompt = { if (ui.promptLocked) showPromptText = true else showPrompts = true },
                     modifier = Modifier.windowInsetsPadding(sideInsets),
                 )
+                contextMeter(ui, draftText.length)?.let {
+                    ContextMeterBar(it, onClick = { showContext = true }, modifier = Modifier.windowInsetsPadding(sideInsets))
+                }
                 Box(Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(sideInsets)) {
                     if (ui.loadError) {
                         Text(
@@ -530,6 +534,10 @@ fun ChatScreen(
                 showParams = false
             },
         )
+    }
+
+    if (showContext) {
+        ContextSheet(ui, contextMeter(ui, draftText.length), onDismiss = { showContext = false })
     }
 
     // ------------------------------------------------------------------ dialogues

@@ -22,5 +22,16 @@ fun formatContext(tokens: Int): String? {
     return "${Math.round(tokens / 1000.0)}k"
 }
 
+/** Nombre de tokens abrégé: 940 -> "940", 12431 -> "12,4k", 1250000 -> "1,3M". */
+fun formatTokens(tokens: Int): String = when {
+    tokens < 1000 -> tokens.toString()
+    tokens < 999_500 -> decimal(tokens / 1000.0) + "k"
+    else -> decimal(tokens / 1_000_000.0) + "M"
+}
+
+/** Une décimale sous 100, aucune au-delà; jamais de « ,0 ». */
+private fun decimal(v: Double): String =
+    if (v >= 99.95) Math.round(v).toString() else (Math.round(v * 10) / 10.0).toString().removeSuffix(".0").replace('.', ',')
+
 /** Entier avec séparateur de milliers français: 1240 -> "1 240". */
 fun formatInt(n: Int): String = NumberFormat.getIntegerInstance(Locale.FRANCE).format(n)

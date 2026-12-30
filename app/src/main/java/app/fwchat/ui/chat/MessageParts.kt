@@ -225,7 +225,9 @@ internal fun AssistantFooter(ti: ThreadItem, generating: Boolean, cb: MessageCal
                     meta,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp).semantics {
+                        contentDescription = ConversationFormatter.metaDescription(m).orEmpty()
+                    },
                 )
             }
         }

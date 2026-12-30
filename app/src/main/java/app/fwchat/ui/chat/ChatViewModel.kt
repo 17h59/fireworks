@@ -8,6 +8,8 @@ import app.fwchat.domain.AppDefaults
 import app.fwchat.domain.Chat
 import app.fwchat.domain.ChatEngine
 import app.fwchat.domain.ChatRepository
+import app.fwchat.domain.ContextEstimator
+import app.fwchat.domain.ContextUsage
 import app.fwchat.domain.GenParams
 import app.fwchat.domain.ImageStore
 import app.fwchat.domain.ModelFilter
@@ -20,6 +22,7 @@ import app.fwchat.domain.StreamingText
 import app.fwchat.domain.SystemPrompt
 import app.fwchat.domain.SystemPromptRepository
 import app.fwchat.domain.ThreadItem
+import app.fwchat.domain.effectiveContextLength
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -93,7 +96,13 @@ data class ChatUiState(
     val draftImages: DraftImagesState = DraftImagesState(),
     /** Images du fil trop anciennes pour tenir dans la dernière requête. */
     val droppedImages: Int = 0,
+    /** Place prise par le fil dans le contexte; null = rien à mesurer (nouveau chat, fil en cours de chargement). */
+    val usage: ContextUsage? = null,
 ) {
+    /** Contexte utilisable du modèle courant, 0 = inconnu. */
+    val contextLimit: Int
+        get() = modelInfo?.let { it.effectiveContextLength(plan.takeIf { _ -> it.provider == Provider.FEATHERLESS }) } ?: 0
+
     /** Le modèle lit-il les images? null = fiche inconnue (liste non chargée). */
     val vision: Boolean? get() = modelInfo?.supportsImageInput
     val threadImages: Int get() = thread.sumOf { it.message.images.size }
@@ -344,7 +353,10 @@ class ChatViewModel(
             canSend = chat != null && !c.generating && !failed,
             defaultParams = defaults.params,
             defaultPromptId = defaults.promptId,
-        )
+        ).let { ui ->
+            if (chat == null || c.thread.isEmpty()) ui
+            else ui.copy(usage = ContextEstimator.usage(chat.systemPromptText, c.thread.map { it.message }, countImages = ui.vision != false))
+        }
     }
 
     init {

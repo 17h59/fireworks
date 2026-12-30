@@ -152,9 +152,9 @@ class ChatLogicTest {
     @Test
     fun metaSousLaReponse() {
         val m = message("1").copy(modelId = "accounts/fireworks/models/glm-5p3", completionTokens = 1240)
-        val meta = ConversationFormatter.meta(m)!!
-        assertTrue(meta.startsWith("glm-5p3 · 1"))
-        assertTrue(meta.endsWith("240 tokens"))
+        assertEquals("glm-5p3 · ↓ 1,2k", ConversationFormatter.meta(m))
+        assertEquals("glm-5p3 · ↑ 940 ↓ 1,2k", ConversationFormatter.meta(m.copy(promptTokens = 940)))
+        assertEquals("glm-5p3 · tokens lus : 940, écrits : 1,2k", ConversationFormatter.metaDescription(m.copy(promptTokens = 940)))
         assertNull(ConversationFormatter.meta(message("2")))
         assertTrue(ConversationFormatter.meta(m.copy(edited = true))!!.endsWith("modifié"))
     }
