@@ -80,8 +80,9 @@ observés par les ViewModels ; la génération vit dans un scope applicatif (`Ch
   checkpoints DB ~1/s, finalisation sous `NonCancellable` (`updateStreaming` final puis `finishMessage`).
   `recoverInterrupted()` s'exécute avant toute génération au démarrage.
 - Le raisonnement « Aucun » est omis pour les modèles GLM et gpt-oss (`GenParamsCompat`), qui le refusent.
-- `GenerationService` (foreground, type `dataSync`) est démarré par l'`AppContainer` dès qu'un chat génère, pour que
-  le processus ne soit pas gelé quand l'app passe en arrière-plan ; il s'arrête seul quand plus rien ne génère.
+- `GenerationService` (foreground, type `dataSync`) est démarré par l'`AppContainer` dès qu'un chat génère ou
+  qu'une question à part est en cours (`ChatEngine.busy()`), pour que le processus ne soit pas gelé quand l'app passe en
+  arrière-plan. Il garde le processeur éveillé et s'arrête seul après 1,5 s de repos, ce délai couvrant les enchaînements.
 - `EngineEvent.Error` porte le `chatId` : l'UI n'affiche en snackbar que les erreurs du chat visible, et pas celles
   déjà visibles dans le fil.
 

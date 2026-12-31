@@ -188,6 +188,7 @@ class RecordingEngine(private val log: MutableList<String> = mutableListOf()) : 
     override val streaming: MutableStateFlow<Map<String, StreamingText>> = MutableStateFlow(emptyMap())
     val generating = MutableStateFlow<Set<String>>(emptySet())
     override val generatingChats: StateFlow<Set<String>> = generating
+    override val asidesRunning: StateFlow<Int> = kotlinx.coroutines.flow.MutableStateFlow(0)
     val sentImages = mutableListOf<List<String>>()
     val resentImages = mutableListOf<List<String>?>()
     override val droppedImages = MutableStateFlow<Map<String, Int>>(emptyMap())

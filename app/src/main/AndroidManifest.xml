@@ -5,6 +5,10 @@
     <!-- Service de premier plan pendant une génération (voir service/GenerationService). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Processeur éveillé pendant une génération, écran éteint. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Réglages > Arrière-plan : demande d'exemption de l'économie de batterie. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Notification « Réponse en cours… » (demandée à l'exécution côté UI; le service fonctionne sans). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 

@@ -110,6 +110,8 @@ interface ChatEngine {
     val streaming: StateFlow<Map<String, StreamingText>>
     /** Ids des chats en cours de génération. */
     val generatingChats: StateFlow<Set<String>>
+    /** Nombre de questions à part (/btw) en cours; elles ne sont pas dans [generatingChats]. */
+    val asidesRunning: StateFlow<Int>
     val events: SharedFlow<EngineEvent>
     /** Chat -> nombre d'images anciennes non renvoyées lors de la dernière requête (trop lourde). Absent = aucune. */
     val droppedImages: StateFlow<Map<String, Int>>

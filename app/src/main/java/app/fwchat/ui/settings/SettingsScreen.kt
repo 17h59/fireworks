@@ -1,6 +1,11 @@
 package app.fwchat.ui.settings
 
+import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -63,6 +68,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.fwchat.BuildConfig
@@ -259,6 +265,7 @@ fun SettingsScreen(
                 )
                 SettingRow(label = "Mes prompts système", onClick = onOpenPrompts)
                 SettingRow(label = "Paramètres de génération", onClick = { showParams = true })
+                BackgroundRow()
             }
 
             // ------------------------------------------------------------ sauvegarde
@@ -490,6 +497,36 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
 }
 
 /** Ligne cliquable: libellé et, dessous, la valeur actuelle éventuelle. */
+/** Exemption de l'économie de batterie: sans elle, certains téléphones coupent l'app malgré le service. */
+@SuppressLint("BatteryLife") // hors Play Store, à la demande de l'utilisateur
+@Composable
+private fun BackgroundRow() {
+    val context = LocalContext.current
+    fun allowed() = context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true
+    var exempt by remember { mutableStateOf(allowed()) }
+    // Relu au retour de la fenêtre système.
+    LifecycleResumeEffect(Unit) {
+        exempt = allowed()
+        onPauseOrDispose { }
+    }
+    SettingRow(
+        label = "Réponses en arrière-plan",
+        value = if (exempt) "Sans restriction de batterie" else "La batterie peut les couper : touche pour autoriser",
+        onClick = {
+            val direct = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
+            val list = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+            for (intent in if (exempt) listOf(list) else listOf(direct, list)) {
+                try {
+                    context.startActivity(intent)
+                    break
+                } catch (e: ActivityNotFoundException) {
+                    // Écran absent sur ce téléphone: on essaie le suivant.
+                }
+            }
+        },
+    )
+}
+
 @Composable
 private fun SettingRow(
     label: String,

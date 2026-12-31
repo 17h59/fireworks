@@ -13,7 +13,9 @@ Voir [Clés et services](#clés-et-services) pour en utiliser plusieurs.
 - Une fois le premier message envoyé, le prompt système est **verrouillé** (🔒) : toucher la pastille affiche le
   texte figé. Le modèle reste modifiable à tout moment.
 - Le bouton d'envoi devient **■** pendant la génération : il l'arrête en conservant le texte déjà reçu.
-- La génération continue si tu quittes l'app (une notification discrète « Réponse en cours… » s'affiche).
+- La génération continue si tu quittes l'app, `/btw` compris (une notification discrète « Réponse en cours… » s'affiche).
+  Si elle se coupe quand même, touche **Réglages > Réponses en arrière-plan** : l'économie de batterie de certains téléphones
+  arrête les apps. Ne ferme pas l'app depuis la liste des apps récentes pendant une réponse.
 
 ## Poser une question à part (/btw)
 

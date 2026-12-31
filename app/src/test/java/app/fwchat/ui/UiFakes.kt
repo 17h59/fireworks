@@ -192,6 +192,7 @@ class FakeChatEngine : ChatEngine {
     override val streaming: StateFlow<Map<String, StreamingText>> = MutableStateFlow(emptyMap())
     val generating = MutableStateFlow<Set<String>>(emptySet())
     override val generatingChats: StateFlow<Set<String>> = generating
+    override val asidesRunning: StateFlow<Int> = kotlinx.coroutines.flow.MutableStateFlow(0)
     override val droppedImages = MutableStateFlow<Map<String, Int>>(emptyMap())
     override val compacting = kotlinx.coroutines.flow.MutableStateFlow<Map<String, app.fwchat.domain.CompactionProgress>>(emptyMap())
     val compacts = mutableListOf<Triple<String, app.fwchat.domain.CompactionKind?, Boolean>>()

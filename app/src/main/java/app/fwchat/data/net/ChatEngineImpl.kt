@@ -62,6 +62,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -100,6 +102,9 @@ class ChatEngineImpl(
 
     private val _generating = MutableStateFlow<Set<String>>(emptySet())
     override val generatingChats: StateFlow<Set<String>> = _generating.asStateFlow()
+
+    private val _asidesRunning = MutableStateFlow(0)
+    override val asidesRunning: StateFlow<Int> = _asidesRunning.asStateFlow()
 
     private val _events = MutableSharedFlow<EngineEvent>(extraBufferCapacity = 32)
     override val events: SharedFlow<EngineEvent> = _events.asSharedFlow()
@@ -246,7 +251,7 @@ class ChatEngineImpl(
         }
         buffer.showStatus(null)
         send(update(error, applied))
-    }.conflate()
+    }.conflate().onStart { _asidesRunning.update { it + 1 } }.onCompletion { _asidesRunning.update { it - 1 } }
 
     /**
      * Enregistre les modifications préparées, en une fois. Attend que le chat soit libre: une réponse ou un compactage en

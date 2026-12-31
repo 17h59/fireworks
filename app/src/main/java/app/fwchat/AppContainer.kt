@@ -35,6 +35,7 @@ import app.fwchat.domain.ProviderApis
 import app.fwchat.domain.SettingsRepository
 import app.fwchat.domain.SystemPromptRepository
 import app.fwchat.service.GenerationService
+import app.fwchat.service.busy
 import app.fwchat.ui.shell.applyDefaultModelIfNeeded
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -202,16 +203,14 @@ class AppContainer(context: Context) {
     }
 
     /**
-     * Tant qu'au moins un chat génère, un service de premier plan protège le processus (sinon Android gèle
+     * Tant qu'au moins un chat génère ou qu'une question à part est en cours, un service de premier plan protège le processus (sinon Android gèle
      * l'app en arrière-plan et coupe la connexion). Le service s'arrête de lui-même quand plus rien ne génère
      * (voir [GenerationService]), ce qui évite la course démarrage/arrêt d'un stopService immédiat: on ne fait
      * donc que le démarrer ici, à chaque passage « rien ne génère » -> « une génération démarre ».
      */
     private fun keepProcessAliveWhileGenerating() {
         appScope.launch {
-            engine.generatingChats
-                .map { it.isNotEmpty() }
-                .distinctUntilChanged()
+            engine.busy()
                 .collect { generating ->
                     if (!generating) return@collect
                     try {
