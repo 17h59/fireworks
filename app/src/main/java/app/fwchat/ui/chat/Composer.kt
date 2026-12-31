@@ -1,60 +1,72 @@
 package app.fwchat.ui.chat
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.PhotoLibrary
-import androidx.compose.material3.FilledIconToggleButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledIconToggleButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
-import app.fwchat.domain.AsideText
-import androidx.compose.runtime.Composable
-import app.fwchat.domain.CompactionProgress
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import app.fwchat.domain.AsideText
+import app.fwchat.domain.CompactionProgress
+import kotlinx.coroutines.delay
 
 /**
  * Zone de saisie en bas. Entrée = nouvelle ligne. Le bouton devient « Stop » pendant la génération.
@@ -90,6 +102,8 @@ internal fun Composer(
     // Un texte venu d'ailleurs (suggestion, insertion) place le curseur à la fin.
     var field by remember { mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
     if (field.text != text) field = TextFieldValue(text, TextRange(text.length))
+    var focused by remember { mutableStateOf(false) }
+    ReleaseFocusWithKeyboard(focused)
     Surface(
         color = MaterialTheme.colorScheme.surface,
         modifier = modifier.fillMaxWidth(),
@@ -126,13 +140,19 @@ internal fun Composer(
             if (AsideText.suggests(text)) {
                 SuggestionChip(onClick = { onTextChange("/btw ") }, label = { Text("/btw · question à part") })
             }
-            Row(
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row {
-                    if (imageActions != null) ImageButton(imageActions, enabled = images.importing == null)
-                    if (onWebSearch != null) WebButton(webSearch, onWebSearch)
+            // Pas d'espacement automatique: celui des boutons doit disparaître avec eux.
+            Row(verticalAlignment = Alignment.Bottom) {
+                if (imageActions != null || onWebSearch != null) {
+                    AnimatedVisibility(
+                        visible = !focused,
+                        enter = expandHorizontally(tween(BUTTONS_MS)) + fadeIn(tween(BUTTONS_MS)),
+                        exit = shrinkHorizontally(tween(BUTTONS_MS)) + fadeOut(tween(BUTTONS_MS)),
+                    ) {
+                        Row(Modifier.padding(end = 8.dp)) {
+                            if (imageActions != null) ImageButton(imageActions, enabled = images.importing == null)
+                            if (onWebSearch != null) WebButton(webSearch, onWebSearch)
+                        }
+                    }
                 }
                 TextField(
                     value = field,
@@ -140,8 +160,9 @@ internal fun Composer(
                         field = it
                         if (it.text != text) onTextChange(it.text)
                     },
-                    modifier = Modifier.weight(1f),
-                    placeholder = { Text("Message…") },
+                    modifier = Modifier.weight(1f).padding(end = 8.dp).onFocusChanged { focused = it.isFocused },
+                    // Le globe est caché pendant la saisie: le champ vide rappelle que le web est activé.
+                    placeholder = { Text(if (focused && webSearch) "Message… (web activé)" else "Message…", maxLines = 1) },
                     minLines = 1,
                     maxLines = 6,
                     shape = RoundedCornerShape(26.dp),
@@ -162,6 +183,29 @@ internal fun Composer(
                     }
                 }
             }
+        }
+    }
+}
+
+/** Durée de l'effacement des boutons quand on se met à écrire. */
+private const val BUTTONS_MS = 150
+
+/** Clavier fermé (retour, flèche du bas): le champ rend le focus, donc les boutons reviennent. Le texte reste. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReleaseFocusWithKeyboard(focused: Boolean) {
+    val keyboard = WindowInsets.isImeVisible
+    val focusManager = LocalFocusManager.current
+    // Focus d'abord, clavier ensuite: rien à rendre tant que le clavier n'a pas été vu (clavier physique compris).
+    var seen by remember { mutableStateOf(false) }
+    LaunchedEffect(focused, keyboard) {
+        if (!focused) {
+            seen = false
+        } else if (keyboard) {
+            seen = true
+        } else if (seen) {
+            delay(100) // changer de clavier le cache un instant
+            focusManager.clearFocus()
         }
     }
 }
