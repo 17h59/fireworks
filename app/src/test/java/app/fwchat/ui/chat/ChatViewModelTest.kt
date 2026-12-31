@@ -121,6 +121,33 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun annulerLesModifications_attendLaFinEtDitCeQuiAChange() = runTest(dispatcher) {
+        val id = existingChat()
+        val vm = vm(id, FakeSettingsRepo(), models("glm-5p3"))
+        advanceUntilIdle()
+        vm.events.test {
+            engine.generating.value = setOf(id)
+            advanceUntilIdle()
+            vm.undoEdits(listOf("e"), false)
+            assertTrue((awaitItem() as ChatUiEvent.Notice).message.startsWith("Attends"))
+            assertTrue(repo.undos.isEmpty())
+            engine.generating.value = emptySet()
+            advanceUntilIdle()
+            repo.undoResult = app.fwchat.domain.UndoResult(0, listOf("e"))
+            vm.undoEdits(listOf("e"), false)
+            advanceUntilIdle()
+            assertEquals("1 texte a changé depuis : il n'a pas été rétabli.", (awaitItem() as ChatUiEvent.Notice).message)
+            assertEquals(listOf(listOf("e") to false), repo.undos)
+            engine.asideReply = { kotlinx.coroutines.flow.flow { emit(app.fwchat.domain.AsideUpdate(app.fwchat.domain.StreamingText("", ""), pending = 2)); kotlinx.coroutines.awaitCancellation() } }
+            vm.openAside("retire")
+            advanceUntilIdle()
+            vm.closeAside()
+            assertTrue((awaitItem() as ChatUiEvent.Notice).message.endsWith("aucun message n'a été modifié."))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun brouillon_sansModeleParDefautPrendLePremierDeLaListe() = runTest(dispatcher) {
         val vm = vm(null, FakeSettingsRepo(), models("glm-5p3", "kimi-k3"))
         advanceUntilIdle()

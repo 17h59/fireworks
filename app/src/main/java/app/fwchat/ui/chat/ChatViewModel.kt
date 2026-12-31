@@ -7,6 +7,7 @@ import app.fwchat.data.net.ImagePlanner
 import app.fwchat.domain.AppDefaults
 import app.fwchat.domain.AsideAsk
 import app.fwchat.domain.AsideTurn
+import app.fwchat.domain.EditBatch
 import app.fwchat.domain.Chat
 import app.fwchat.domain.ChatEngine
 import app.fwchat.domain.ChatRepository
@@ -533,7 +534,30 @@ class ChatViewModel(
 
     fun retryAside() = asides.retry(::asideAsk)
     fun stopAside() = asides.stop()
-    fun closeAside() = asides.close()
+    fun closeAside() {
+        val lost = aside.value?.entries?.lastOrNull()?.let { it.running && !it.applying && it.result.pending > 0 } == true
+        asides.close()
+        if (lost) notice("Demande interrompue : aucun message n'a été modifié.")
+    }
+
+    /** Modifications faites par `/btw` dans ce chat, les dernières d'abord. */
+    val editBatches: StateFlow<List<EditBatch>> =
+        (if (chatId == null) flowOf(emptyList()) else chats.observeEditBatches(chatId).catch { emit(emptyList()) })
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    fun undoEdits(editIds: List<String>, force: Boolean) {
+        if (state.value.generating) {
+            notice("Attends la fin de la réponse en cours pour annuler.")
+            return
+        }
+        scope.launch {
+            runCatchingNotice {
+                val result = chats.undoEdits(editIds, force)
+                val kept = result.conflicts.size
+                if (kept > 0) notice(if (kept == 1) "1 texte a changé depuis : il n'a pas été rétabli." else "$kept textes ont changé depuis : ils n'ont pas été rétablis.")
+            }
+        }
+    }
 
     // ------------------------------------------------------------------ messages
 

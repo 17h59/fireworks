@@ -164,6 +164,8 @@ fun ChatScreen(
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var showEdits by rememberSaveable { mutableStateOf(false) }
+    val editBatches by vm.editBatches.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val listState = rememberLazyListState()
     val following = rememberSaveable { mutableStateOf(true) }
@@ -404,6 +406,10 @@ fun ChatScreen(
                                         vm.copyConversation()
                                     },
                                 )
+                                UndoEditsMenuItem(editBatches) {
+                                    menuOpen = false
+                                    showEdits = true
+                                }
                             }
                         }
                     }
@@ -572,9 +578,19 @@ fun ChatScreen(
             },
         )
     }
-    aside?.let { state ->
-        AsideSheet(state, asideActions)
+    val editsContext = EditsContext(editBatches, ui.thread, vm::undoEdits) { id ->
+        showEdits = false
+        vm.closeAside()
+        following.value = false
+        scope.launch {
+            listState.scrollToMessage(ui.thread, ui.thread.indexOfFirst { it.message.id == id })
+            following.value = !listState.canScrollForward
+        }
     }
+    aside?.let { state ->
+        AsideSheet(state, asideActions, editsContext)
+    }
+    if (showEdits) EditsSheet(editsContext, onDismiss = { showEdits = false })
     val selection by vm.selection.collectAsStateWithLifecycle()
     selection?.let { request ->
         SelectionDialog(request, onCopyAll = { copyToClipboard(context, it) }, onDismiss = { vm.selection.value = null })

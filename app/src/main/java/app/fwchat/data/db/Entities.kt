@@ -87,6 +87,54 @@ data class CompactionEntity(
     val updatedAt: Long,
 )
 
+/** Lot de modifications `/btw`. */
+@Entity(
+    tableName = "edit_batches",
+    foreignKeys = [
+        ForeignKey(
+            entity = ChatEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["chatId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("chatId")],
+)
+data class EditBatchEntity(
+    @PrimaryKey val id: String,
+    val chatId: String,
+    val request: String,
+    val partial: Boolean,
+    val createdAt: Long,
+)
+
+@Entity(
+    tableName = "message_edits",
+    foreignKeys = [
+        ForeignKey(
+            entity = EditBatchEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["batchId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("batchId"), Index("targetId")],
+)
+data class MessageEditEntity(
+    @PrimaryKey val id: String,
+    val batchId: String,
+    val position: Int,
+    /** Message, ou compactage si [summary]. */
+    val targetId: String,
+    val summary: Boolean,
+    val before: String,
+    val after: String,
+    /** État à rétablir en cas d'annulation. */
+    val editedBefore: Boolean,
+    val updatedAtBefore: Long,
+    val reverted: Boolean,
+)
+
 @Entity(tableName = "system_prompts")
 data class SystemPromptEntity(
     @PrimaryKey val id: String,

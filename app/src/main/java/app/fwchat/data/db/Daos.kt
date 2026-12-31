@@ -118,6 +118,10 @@ interface MessageDao {
     @Query("UPDATE messages SET content = :content, edited = 1, updatedAt = :now WHERE id = :id")
     suspend fun editContent(id: String, content: String, now: Long): Int
 
+    /** Rétablit un texte et ses marques d'origine. */
+    @Query("UPDATE messages SET content = :content, edited = :edited, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun restore(id: String, content: String, edited: Boolean, updatedAt: Long)
+
     @Query("UPDATE messages SET images = :images WHERE id = :id")
     suspend fun setImages(id: String, images: String)
 
@@ -155,6 +159,9 @@ interface CompactionDao {
     @Query("SELECT * FROM compactions ORDER BY chatId ASC, createdAt ASC, id ASC")
     suspend fun getAll(): List<CompactionEntity>
 
+    @Query("SELECT * FROM compactions WHERE id = :id")
+    suspend fun get(id: String): CompactionEntity?
+
     @Query("UPDATE compactions SET summary = :summary, updatedAt = :now WHERE id = :id")
     suspend fun setSummary(id: String, summary: String, now: Long)
 
@@ -163,6 +170,39 @@ interface CompactionDao {
 
     @Query("DELETE FROM compactions WHERE anchorMessageId IN (:messageIds)")
     suspend fun deleteByAnchors(messageIds: List<String>)
+}
+
+@Dao
+interface EditDao {
+    @Insert
+    suspend fun insertBatch(batch: EditBatchEntity)
+
+    @Insert
+    suspend fun insertAll(edits: List<MessageEditEntity>)
+
+    @Query("SELECT * FROM edit_batches WHERE chatId = :chatId ORDER BY createdAt DESC, id DESC")
+    fun observeBatches(chatId: String): Flow<List<EditBatchEntity>>
+
+    @Query(
+        "SELECT e.* FROM message_edits e JOIN edit_batches b ON b.id = e.batchId WHERE b.chatId = :chatId ORDER BY e.position ASC",
+    )
+    fun observeEdits(chatId: String): Flow<List<MessageEditEntity>>
+
+    @Query("SELECT * FROM edit_batches WHERE id = :id")
+    suspend fun batch(id: String): EditBatchEntity?
+
+    @Query("SELECT * FROM message_edits WHERE id IN (:ids) ORDER BY position ASC")
+    suspend fun get(ids: List<String>): List<MessageEditEntity>
+
+    @Query("UPDATE message_edits SET reverted = 1 WHERE id = :id")
+    suspend fun markReverted(id: String)
+
+    @Query("DELETE FROM message_edits WHERE targetId IN (:targetIds)")
+    suspend fun deleteByTargets(targetIds: List<String>)
+
+    /** Lots vidés par une suppression de messages, et lots au-delà des [keep] plus récents. */
+    @Query("DELETE FROM edit_batches WHERE chatId = :chatId AND (id NOT IN (SELECT batchId FROM message_edits) OR id NOT IN (SELECT id FROM edit_batches WHERE chatId = :chatId ORDER BY createdAt DESC, id DESC LIMIT :keep))")
+    suspend fun prune(chatId: String, keep: Int)
 }
 
 @Dao

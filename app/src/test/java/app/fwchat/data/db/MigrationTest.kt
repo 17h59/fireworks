@@ -6,7 +6,9 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.fwchat.data.repo.ChatRepositoryImpl
 import app.fwchat.domain.CompactionKind
+import app.fwchat.domain.PlannedEdit
 import app.fwchat.domain.Role
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -130,6 +132,31 @@ class MigrationTest {
             assertEquals(web, repo.getMessage("u")!!.web)
         } finally {
             db.close()
+        }
+    }
+
+    @Test
+    fun everyVersionGainsUndoableEdits() = runBlocking {
+        for (version in 1..4) {
+            val name = "edits$version.db"
+            val old = create(version, name)
+            old.insert("chats", mapOf("id" to "c", "title" to "T", "modelId" to "m", "selectedRootId" to "u"))
+            old.insert("messages", mapOf("id" to "u", "chatId" to "c", "role" to "USER", "content" to "Elle fume, « là ».", "status" to "COMPLETE", "updatedAt" to 5))
+            if (version >= 3) old.insert("compactions", mapOf("id" to "k", "chatId" to "c", "anchorMessageId" to "u", "kind" to "STORY", "summary" to "S"))
+            old.close()
+            val db = Room.databaseBuilder(context, AppDatabase::class.java, name).addMigrations(*MIGRATIONS).build()
+            try {
+                val repo = ChatRepositoryImpl(db)
+                assertTrue(repo.observeEditBatches("c").first().isEmpty())
+                if (version >= 3) assertEquals("S", repo.getCompactions("c").single().summary)
+                val before = repo.getMessage("u")
+                val batch = repo.applyEdits("c", "r", false, listOf(PlannedEdit("u", false, "Elle fume, « là ».", "Elle lit."))).batch!!
+                assertEquals("Elle lit.", repo.getMessage("u")!!.content)
+                repo.undoEdits(batch.edits.map { it.id })
+                assertEquals("version $version", before, repo.getMessage("u"))
+            } finally {
+                db.close()
+            }
         }
     }
 }

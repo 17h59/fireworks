@@ -2,6 +2,7 @@ package app.fwchat.domain
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import java.io.InputStream
 import java.io.OutputStream
 
@@ -58,6 +59,17 @@ interface ChatRepository {
     suspend fun editCompaction(id: String, summary: String)
     /** Annule un compactage: les messages d'origine repartent dans les requêtes. */
     suspend fun deleteCompaction(id: String)
+
+    /** Lots de modifications `/btw` du chat, du plus récent au plus ancien. */
+    fun observeEditBatches(chatId: String): Flow<List<EditBatch>> = flowOf(emptyList())
+    /**
+     * Modifie des messages et des résumés en une fois, en gardant de quoi annuler. Un texte qui n'est plus celui attendu,
+     * ou un message en cours d'écriture, est laissé tel quel.
+     */
+    suspend fun applyEdits(chatId: String, request: String, partial: Boolean, edits: List<PlannedEdit>): AppliedEdits =
+        throw UnsupportedOperationException()
+    /** Rétablit les textes d'avant. Ceux qui ont encore changé depuis ne le sont que si [force]. */
+    suspend fun undoEdits(editIds: List<String>, force: Boolean = false): UndoResult = throw UnsupportedOperationException()
 
     /** Au démarrage de l'app: les messages restés STREAMING (process tué) passent INTERRUPTED. */
     suspend fun recoverInterrupted()
