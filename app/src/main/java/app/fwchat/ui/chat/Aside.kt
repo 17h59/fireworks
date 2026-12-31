@@ -60,6 +60,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -70,6 +71,8 @@ data class AsideEntry(
     val result: AsideUpdate = AsideUpdate(StreamingText("", "")),
     val running: Boolean = true,
     val stopped: Boolean = false,
+    /** Des modifications sont en train d'être enregistrées: il est trop tard pour arrêter. */
+    val applying: Boolean = false,
 )
 
 @Immutable
@@ -97,8 +100,8 @@ class AsideController(private val engine: ChatEngine, private val scope: Corouti
         val id = nextId++
         _state.update { it?.copy(entries = it.entries + AsideEntry(id, question)) }
         job = scope.launch {
-            engine.aside(ask(turns)).collect { result -> change(id) { it.copy(result = result) } }
-            change(id) { it.copy(running = false) }
+            engine.aside(ask(turns).copy(mayApply = { startApplying(id) })).collect { result -> change(id) { it.copy(result = result) } }
+            change(id) { it.copy(running = false, applying = false) }
         }
     }
 
@@ -110,10 +113,16 @@ class AsideController(private val engine: ChatEngine, private val scope: Corouti
     }
 
     fun stop() {
-        job?.cancel()
-        _state.update { s ->
-            s?.copy(entries = s.entries.map { if (it.running) it.copy(running = false, stopped = true) else it })
+        val before = _state.getAndUpdate { s ->
+            s?.copy(entries = s.entries.map { if (it.running && !it.applying) it.copy(running = false, stopped = true) else it })
         }
+        if (before?.entries?.lastOrNull()?.applying != true) job?.cancel()
+    }
+
+    /** Atomique avec [stop] et [close]: soit tout est enregistré, soit rien. */
+    private fun startApplying(id: Int): Boolean {
+        change(id) { it.copy(applying = true) }
+        return _state.value?.entries?.any { it.id == id && it.applying } == true
     }
 
     /** Ferme et oublie tout. */
@@ -141,14 +150,14 @@ internal class AsideActions(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AsideSheet(state: AsideState, actions: AsideActions) {
+internal fun AsideSheet(state: AsideState, actions: AsideActions, edits: EditsContext = EditsContext()) {
     ModalBottomSheet(onDismissRequest = actions.onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        AsideContent(state, actions)
+        AsideContent(state, actions, edits)
     }
 }
 
 @Composable
-internal fun AsideContent(state: AsideState, actions: AsideActions) {
+internal fun AsideContent(state: AsideState, actions: AsideActions, edits: EditsContext = EditsContext()) {
     var draft by rememberSaveable(stateSaver = BoundedTextSaver) { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     val listState = rememberLazyListState()
@@ -172,7 +181,8 @@ internal fun AsideContent(state: AsideState, actions: AsideActions) {
         }
         if (state.entries.isEmpty()) {
             Text(
-                "L'IA connaît ta conversation, mais rien de ce qui s'écrit ici n'y sera ajouté.",
+                "L'IA connaît ta conversation, mais rien de ce qui s'écrit ici n'y sera ajouté. Tu peux aussi lui demander d'en " +
+                    "modifier les messages : ces changements-là restent, et s'annulent d'un geste.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
@@ -187,7 +197,7 @@ internal fun AsideContent(state: AsideState, actions: AsideActions) {
             items(state.entries, key = { it.id }) { entry ->
                 Column(Modifier.fillMaxWidth()) {
                     UserBubble(entry.question, style)
-                    AsideAnswer(entry, last = entry === state.entries.last(), style, actions)
+                    AsideAnswer(entry, last = entry === state.entries.last(), style, actions, edits)
                 }
             }
         }
@@ -232,7 +242,7 @@ private object KeepSheet : NestedScrollConnection {
 }
 
 @Composable
-private fun AsideAnswer(entry: AsideEntry, last: Boolean, style: app.fwchat.ui.markdown.MarkdownStyle, actions: AsideActions) {
+private fun AsideAnswer(entry: AsideEntry, last: Boolean, style: app.fwchat.ui.markdown.MarkdownStyle, actions: AsideActions, edits: EditsContext) {
     val result = entry.result
     val answer = result.text.content
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -253,7 +263,12 @@ private fun AsideAnswer(entry: AsideEntry, last: Boolean, style: app.fwchat.ui.m
         return
     }
     result.web?.let { WebSources("aside:${entry.id}", it) }
-    if (entry.stopped) note("Interrompu")
+    if (entry.stopped) note(if (result.pending > 0) "Interrompu : aucun message n'a été modifié." else "Interrompu")
+    result.edits?.let { e ->
+        edits.batches.firstOrNull { it.id == e.batchId }?.let { EditBatchCard(it, edits, Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
+        if (e.batchId == null) note("Aucun message modifié : ils ont changé pendant la réponse. Refais ta demande.")
+        else if (e.skipped > 0) note(if (e.skipped == 1) "1 texte a changé pendant la réponse et n'a pas été modifié." else "${e.skipped} textes ont changé pendant la réponse et n'ont pas été modifiés.")
+    }
     if (result.truncated && result.error == null) note("Réponse tronquée (limite de tokens atteinte)")
     result.error?.let {
         Text(

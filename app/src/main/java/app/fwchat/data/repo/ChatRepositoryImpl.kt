@@ -5,6 +5,8 @@ import app.fwchat.data.db.AppDatabase
 import app.fwchat.data.db.ChatEntity
 import app.fwchat.data.db.CompactionEntity
 import app.fwchat.data.DataJson
+import app.fwchat.data.db.EditBatchEntity
+import app.fwchat.data.db.MessageEditEntity
 import app.fwchat.data.db.MessageEntity
 import app.fwchat.data.db.SystemPromptEntity
 import app.fwchat.data.db.decodeParams
@@ -20,7 +22,14 @@ import app.fwchat.domain.ChatRepository
 import app.fwchat.domain.ChatSummary
 import app.fwchat.domain.Compaction
 import app.fwchat.domain.CompactionKind
+import app.fwchat.domain.AppliedEdits
+import app.fwchat.domain.EditBatch
+import app.fwchat.domain.EditState
 import app.fwchat.domain.GenParams
+import app.fwchat.domain.MessageEdit
+import app.fwchat.domain.PlannedEdit
+import app.fwchat.domain.UndoResult
+import app.fwchat.domain.placedOn
 import app.fwchat.domain.ImageStore
 import app.fwchat.domain.Message
 import app.fwchat.domain.MessageStatus
@@ -62,6 +71,7 @@ class ChatRepositoryImpl(
     private val messages = db.messageDao()
     private val prompts = db.systemPromptDao()
     private val compactions = db.compactionDao()
+    private val edits = db.editDao()
     private val lastTimestamp = AtomicLong(Long.MIN_VALUE)
 
     private fun now(): Long = lastTimestamp.updateAndGet { prev -> maxOf(clock(), prev + 1) }
@@ -252,7 +262,9 @@ class ChatRepositoryImpl(
             ids.chunked(500).forEach {
                 messages.deleteByIds(it)
                 compactions.deleteByAnchors(it)
+                edits.deleteByTargets(it)
             }
+            edits.prune(target.chatId, MAX_EDIT_BATCHES)
 
             if (target.parentId == null) {
                 if (chats.get(target.chatId)?.selectedRootId == messageId) {
@@ -289,6 +301,91 @@ class ChatRepositoryImpl(
     override suspend fun editCompaction(id: String, summary: String) = compactions.setSummary(id, summary, now())
 
     override suspend fun deleteCompaction(id: String) = compactions.delete(id)
+
+    // ---------------------------------------------------------------- modifications /btw
+
+    override fun observeEditBatches(chatId: String): Flow<List<EditBatch>> = combine(
+        edits.observeBatches(chatId), edits.observeEdits(chatId), messages.observeForChat(chatId), compactions.observeForChat(chatId),
+    ) { batches, all, msgs, sums ->
+        if (batches.isEmpty()) return@combine emptyList()
+        val texts = HashMap<String, String>()
+        msgs.associateTo(texts) { it.id to it.content }
+        sums.associateTo(texts) { it.id to it.summary }
+        val byBatch = all.groupBy { it.batchId }
+        batches.mapNotNull { b -> byBatch[b.id]?.let { list -> b.toDomain(list) { texts[it] } } }
+    }.distinctUntilChanged().flowOn(defaultDispatcher)
+
+    private fun EditBatchEntity.toDomain(list: List<MessageEditEntity>, current: (String) -> String?) = EditBatch(
+        id, chatId, request, createdAt, partial,
+        list.map { e ->
+            val text = current(e.targetId)
+            val state = when {
+                e.reverted -> EditState.REVERTED
+                text == null -> EditState.GONE
+                text == e.after -> EditState.ACTIVE
+                else -> EditState.CHANGED
+            }
+            MessageEdit(e.id, e.targetId, e.summary, e.before, e.after, state)
+        },
+    )
+
+    override suspend fun applyEdits(chatId: String, request: String, partial: Boolean, edits: List<PlannedEdit>): AppliedEdits =
+        db.withTransaction {
+            val batch = EditBatchEntity(idGenerator(), chatId, request, partial, now())
+            val done = ArrayList<MessageEditEntity>()
+            fun record(p: PlannedEdit, edited: Boolean, updatedAt: Long) {
+                done += MessageEditEntity(idGenerator(), batch.id, done.size, p.targetId, p.summary, p.before, p.after, edited, updatedAt, false)
+            }
+            val all = if (edits.any { it.summary }) messages.getForChat(chatId).map { it.toDomain() } else emptyList()
+            // Déjà dépassés pour une autre raison: corriger un fait ne les rend pas exacts.
+            val stale = compactions.getForChat(chatId).map { it.toDomain() }
+                .filter { c -> listOf(c).placedOn(ThreadLogic.ancestorChain(all, c.anchorMessageId)).any { it.stale } }.map { it.id }.toSet()
+            for (p in edits.filter { !it.summary }) {
+                val m = messages.get(p.targetId)?.takeIf { it.chatId == chatId && it.content == p.before && it.status != MessageStatus.STREAMING }
+                    ?: continue
+                messages.editContent(m.id, p.after, now())
+                record(p, m.edited, m.updatedAt)
+            }
+            // Après les messages: un résumé corrigé dans le même lot reste valable.
+            for (p in edits.filter { it.summary }) {
+                val c = compactions.get(p.targetId)?.takeIf { it.chatId == chatId && it.summary == p.before } ?: continue
+                compactions.setSummary(c.id, p.after, if (c.id in stale) c.updatedAt else now())
+                record(p, false, c.updatedAt)
+            }
+            if (done.isEmpty()) return@withTransaction AppliedEdits(null, edits.size)
+            this.edits.insertBatch(batch)
+            this.edits.insertAll(done)
+            this.edits.prune(chatId, MAX_EDIT_BATCHES)
+            chats.touch(chatId, now())
+            AppliedEdits(batch.toDomain(done) { id -> done.first { it.targetId == id }.after }, edits.size - done.size)
+        }
+
+    override suspend fun undoEdits(editIds: List<String>, force: Boolean): UndoResult = db.withTransaction {
+        val conflicts = ArrayList<String>()
+        var restored = 0
+        val list = edits.get(editIds).filter { !it.reverted }
+        val chatId = list.firstOrNull()?.let { edits.batch(it.batchId) }?.chatId ?: return@withTransaction UndoResult(0, emptyList())
+        for (e in list.filter { it.summary }) {
+            val c = compactions.get(e.targetId) ?: continue
+            if (c.summary != e.after && !force) { conflicts += e.id; continue }
+            compactions.setSummary(c.id, e.before, e.updatedAtBefore)
+            edits.markReverted(e.id)
+            restored++
+        }
+        val all = messages.getForChat(chatId).map { it.toDomain() }
+        val covering = compactions.getForChat(chatId).map { c -> c to ThreadLogic.ancestorChain(all, c.anchorMessageId).mapTo(HashSet()) { it.id } }
+        for (e in list.filter { !it.summary }) {
+            val m = messages.get(e.targetId) ?: continue
+            if (m.status == MessageStatus.STREAMING || (m.content != e.after && !force)) { conflicts += e.id; continue }
+            // Un résumé écrit d'après le texte modifié ne correspond plus: il sera signalé comme dépassé.
+            val summarized = covering.any { (c, ids) -> m.id in ids && c.updatedAt >= m.updatedAt }
+            messages.restore(m.id, e.before, e.editedBefore, if (summarized || m.content != e.after) now() else e.updatedAtBefore)
+            edits.markReverted(e.id)
+            restored++
+        }
+        if (restored > 0) chats.touch(chatId, now())
+        UndoResult(restored, conflicts)
+    }
 
     override suspend fun recoverInterrupted() {
         messages.markStreamingInterrupted(now())
@@ -477,6 +574,8 @@ class ChatRepositoryImpl(
 }
 
 private const val IMAGE_TITLE = "Image"
+/** Au-delà, les plus anciens lots ne sont plus annulables. */
+private const val MAX_EDIT_BATCHES = 20
 
 private fun MessageEntity.toBackup() = BackupMessage(
     id = id,

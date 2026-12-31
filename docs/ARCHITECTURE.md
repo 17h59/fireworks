@@ -96,11 +96,34 @@ observés par les ViewModels ; la génération vit dans un scope applicatif (`Ch
 
 ## Question à part (`/btw`)
 
-- `ChatEngine.aside` rend un flux et n'écrit rien : ni base, ni titre, ni compteur. `AsideController` (ViewModel) garde l'échange
+- `ChatEngine.aside` rend un flux et n'écrit rien (ni base, ni titre, ni compteur), sauf les modifications demandées, ci-dessous. `AsideController` (ViewModel) garde l'échange
   en mémoire tant que la feuille est ouverte.
 - La requête est celle du chat (prompt système, résumé, fil, images) suivie de l'aparté ; la consigne « hors personnage » est
   dans le tour utilisateur. Une réponse en cours dans le chat est citée dans ce tour, jamais envoyée comme tour d'assistant.
 - Contexte plein : les plus anciens messages sont omis pour cette requête seulement, sans compacter le chat.
+
+### Modifications par `/btw`
+
+- `EditDesk` (domaine) est une copie de travail du fil actif, numérotée de 1 à N, 0 = le résumé. `EditSession` y branche les outils
+  `find_in_conversation`, `read_messages`, `edit_messages`, `rewrite_message`. Rien n'est écrit avant la fin : `apply` prend le chat
+  (il attend la fin d'une génération ou d'un compactage), demande `AsideAsk.mayApply` (atomique avec Stop), puis
+  `ChatRepository.applyEdits` écrit tout dans une transaction. Un texte changé entre-temps est laissé tel quel.
+- `LooseText` retrouve un passage à la typographie près (apostrophes, guillemets, espaces, accents combinants) ; une occurrence
+  multiple ou introuvable est refusée avec une aide. Une grosse suppression doit être confirmée par un second appel.
+- Quand le modèle pense avoir fini, `EditSession.review` lui fait relire ses changements et, si la demande est large, les messages
+  qu'il n'a jamais lus en entier (150 000 caractères au plus ; au-delà le lot est marqué `partial`). 40 tours et 150 appels au plus.
+  Quand la place manque, les anciens résultats d'outils sont retirés et le début de l'historique n'est plus joint.
+- Modèle sans outils : si la demande peut viser un changement (`AsideText.mayAskChange`), un appel le confirme, puis `TextEditor`
+  relit le fil par morceaux avec des blocs AVANT / APRES (`EditProtocol`) et fait une passe de vérification. Réponse illisible =
+  rien n'est appliqué.
+- **Injection de prompt** : dès qu'une réponse a consulté le web, les modifications sont refusées, sauf si la question de
+  l'utilisateur demande elle-même un changement. Le texte d'une page ne compte jamais comme une demande.
+- Tables `edit_batches` et `message_edits` (migration 4 → 5) : textes avant / après, marque `edited` et `updatedAt` d'origine, donc
+  une annulation est exacte. L'état affiché (`EditState`) se déduit du texte actuel. Les 20 derniers lots par chat sont gardés ;
+  suppression en cascade avec le chat, par message avec `deleteSubtree`. Ni copiés par `fork`, ni sauvegardés : c'est un
+  historique local, pas du contenu, et il garderait deux copies de plus de chaque texte corrigé.
+- Un résumé corrigé dans le même lot reste valable ; un message rétabli après un résumé écrit d'après le texte modifié le marque
+  comme dépassé.
 
 ## Recherche web
 

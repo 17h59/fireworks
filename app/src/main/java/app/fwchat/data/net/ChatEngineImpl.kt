@@ -3,6 +3,8 @@ package app.fwchat.data.net
 import app.fwchat.domain.ApiImage
 import app.fwchat.domain.ApiMessage
 import app.fwchat.domain.AsideAsk
+import app.fwchat.domain.AsideEdits
+import app.fwchat.domain.EditDesk
 import app.fwchat.domain.AsideText
 import app.fwchat.domain.AsideUpdate
 import app.fwchat.domain.WebTrace
@@ -187,8 +189,13 @@ class ChatEngineImpl(
         val outcome = Outcome()
         var session: WebSession? = null
         var requests: AsideRequests? = null
-        fun update(error: String? = null) =
-            AsideUpdate(buffer.snapshot(), session?.trace, requests?.omitted == true, outcome.finishReason == "length", error)
+        var edits: EditSession? = null
+        fun pending() = edits?.desk?.changed.orEmpty().count { it != EditDesk.SUMMARY }
+        fun update(error: String? = null, applied: AsideEdits? = null) = AsideUpdate(
+            buffer.snapshot(), session?.trace, requests?.omitted == true, outcome.finishReason == "length", error, applied,
+            if (applied == null) pending() else 0,
+        )
+        var applied: AsideEdits? = null
         val error = try {
             awaitReady()
             val chat = if (ask.chatId == null) {
@@ -204,10 +211,15 @@ class ChatEngineImpl(
             val partial = writing?.let { _streaming.value[it.id]?.content ?: it.content }.orEmpty()
             val raw = ask.turns.filter { it.answer.isNotBlank() }.flatMap { listOf(asideMessage(Role.USER, it.question), asideMessage(Role.ASSISTANT, it.answer, it.web)) } +
                 asideMessage(Role.USER, ask.question)
-            val turns = raw.mapIndexed { i, m ->
-                if (m.role == Role.USER) m.copy(content = AsideText.wrap(m.content, if (i == raw.lastIndex) partial else "")) else m
+            fun turns(editable: Int) = raw.mapIndexed { i, m ->
+                val last = i == raw.lastIndex
+                if (m.role == Role.USER) m.copy(content = AsideText.wrap(m.content, if (last) partial else "", if (last) editable else 0)) else m
             }
-            val built = AsideRequests(chat, history, turns, provider)
+            if (ask.chatId != null && history.any { it.content.isNotBlank() }) {
+                val summary = chats.getCompactions(ask.chatId).placedOn(history).lastOrNull()?.compaction
+                edits = EditSession(EditDesk(history, summary), AsideText.mayAskChange(ask.question, followUp = ask.turns.isNotEmpty()))
+            }
+            val built = AsideRequests(chat, history, ::turns, if (toolsWork(chat)) history.size.takeIf { edits != null } ?: 0 else 0, provider)
             requests = built
             session = webSession(history + raw)
             val key = settings.apiKey(provider)?.takeIf { it.isNotBlank() } ?: throw FireworksException.Unauthorized("Clé API manquante")
@@ -219,21 +231,51 @@ class ChatEngineImpl(
                     }
                 }
                 try {
-                    converse(key, chat, history + raw, provider, built, session, buffer, outcome)
+                    converse(key, chat, history + raw, provider, built, session, buffer, outcome, edits)
+                    applied = edits?.let { apply(ask, it, outcome, buffer) }
                 } finally {
                     ticker.cancel()
                 }
             }
-            emptyAnswer(buffer.snapshot(), outcome.finishReason)
+            if (applied != null) null else emptyAnswer(buffer.snapshot(), outcome.finishReason)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             if (e is FireworksException.ModelNotFound) refreshModelsInBackground(Provider.fromModelId(ask.modelId))
-            failureText(e)
+            failureText(e) + if (edits?.desk?.changed.isNullOrEmpty()) "" else " Aucun message n'a été modifié."
         }
         buffer.showStatus(null)
-        send(update(error))
+        send(update(error, applied))
     }.conflate()
+
+    /**
+     * Enregistre les modifications préparées, en une fois. Attend que le chat soit libre: une réponse ou un compactage en
+     * cours a été demandé avec les anciens textes, et rien ne doit s'écrire en même temps. null = rien à enregistrer.
+     */
+    private suspend fun apply(ask: AsideAsk, edits: EditSession, outcome: Outcome, buffer: Buffer): AsideEdits? {
+        val chatId = ask.chatId ?: return null
+        val plan = edits.desk.plan()
+        if (plan.isEmpty()) return null
+        val writing = Job()
+        try {
+            while (!claim(chatId, writing)) {
+                buffer.showStatus("Modifications prêtes, en attente de la fin de la réponse en cours…")
+                _generating.first { chatId !in it }
+            }
+            return withContext(NonCancellable) {
+                if (!ask.mayApply()) return@withContext null
+                val partial = edits.partial || outcome.finishReason == "length"
+                val result = chats.applyEdits(chatId, ask.question, partial, plan)
+                AsideEdits(
+                    result.batch?.id, result.batch?.messages ?: 0, result.batch?.edits.orEmpty().any { it.summary }, result.skipped, partial,
+                )
+            }
+        } finally {
+            writing.complete()
+        }
+    }
+
+    private suspend fun toolsWork(chat: Chat): Boolean = modelInfo(chat.modelId)?.supportsTools != false && chat.modelId !in withoutTools
 
     private fun asideMessage(role: Role, text: String, web: WebTrace? = null) = Message(
         "", "", null, role, text, null, null, 0, 0, null, MessageStatus.COMPLETE, null, null, false, null, null, null, web = web,
@@ -528,6 +570,12 @@ class ChatEngineImpl(
         /** Après un refus « contexte dépassé »: nouvelle requête, ou null s'il n'y a plus rien à tenter. */
         abstract suspend fun afterOverflow(e: FireworksException.ContextLengthExceeded): ChatRequest?
 
+        /** Même requête sans parler d'outils au modèle (il les refuse). */
+        open suspend fun withoutTools(base: ChatRequest): ChatRequest = base
+
+        /** Laisse au moins la moitié du contexte aux résultats d'outils. */
+        open suspend fun lighten(base: ChatRequest): ChatRequest = base
+
         /** Plus rien à tenter: dit pourquoi. */
         open suspend fun explain(e: FireworksException): Throwable = e
 
@@ -627,10 +675,14 @@ class ChatEngineImpl(
      * laissé de côté pour cette requête seulement; le chat n'est ni compacté ni modifié.
      */
     private inner class AsideRequests(
-        chat: Chat, private val history: List<Message>, private val turns: List<Message>, provider: Provider,
+        chat: Chat, private val history: List<Message>, private val turnsFor: (editable: Int) -> List<Message>,
+        /** Nombre de messages modifiables avec les outils. */
+        private var editable: Int, provider: Provider,
     ) : Requests(chat, provider) {
         var omitted = false
             private set
+        /** Le début, retiré pour faire de la place, reste lisible avec les outils. */
+        private var light = false
         private var from = 0
         private var ceiling = Int.MAX_VALUE
         private var retries = 0
@@ -647,23 +699,39 @@ class ChatEngineImpl(
             return build()
         }
 
+        override suspend fun withoutTools(base: ChatRequest): ChatRequest {
+            if (editable == 0) return base
+            editable = 0
+            return build()
+        }
+
+        override suspend fun lighten(base: ChatRequest): ChatRequest {
+            if (light || context <= 0 || prompt < context / 2) return base
+            light = true
+            ceiling = context / 3
+            return build()
+        }
+
         private suspend fun build(): ChatRequest {
             val current = chats.getCompactions(chat.id).placedOn(history).lastOrNull()
             val start = (current?.anchorIndex ?: -1) + 1
             val params = globalParams()
             val usage = usageOf(chat, history)
             val vision = modelInfo(chat.modelId)?.supportsImageInput != false
+            val turns = turnsFor(editable)
             fun cost(m: Message) = ContextEstimator.cost(m, usage.charsPerToken, vision)
             charsPerToken = usage.charsPerToken
             maxTokens = params.maxTokens
             from = maxOf(from, start)
             prompt = usage.next + turns.sumOf(::cost) - history.subList(start, from).sumOf(::cost)
+            var dropped = from > start
             fun drop() {
                 prompt -= cost(history[from++])
-                omitted = true
+                dropped = true
+                if (!light) omitted = true
             }
             while (from < history.size && (prompt > ceiling || ContextBudget.overflows(prompt, context, maxTokens))) drop()
-            while (omitted && from < history.size && history[from].role != Role.USER) drop()
+            while (dropped && from < history.size && history[from].role != Role.USER) drop()
             val kept = history.drop(from)
             val request = buildRequest(chat, kept + turns, params, prepareImages(chat, kept, aside = true), current?.compaction)
             // Dernier tour sans réponse (en cours, ou en échec): la question le complète, pour garder l'alternance des rôles.
@@ -740,6 +808,7 @@ class ChatEngineImpl(
         private val content = StringBuilder()
         private val reasoning = StringBuilder()
         private var status: String? = null
+        private var stepText: String? = null
         private var version = 0L
         private var contentBreak = false
         private var reasoningBreak = false
@@ -764,6 +833,21 @@ class ChatEngineImpl(
         /** La suite vient d'un autre appel au modèle: nouveau paragraphe. */
         @Synchronized
         fun nextRound() { contentBreak = true; reasoningBreak = true }
+
+        /** Ce qui précède n'était que le commentaire d'une étape: la suite le remplace, sauf si elle est vide. */
+        @Synchronized
+        fun restart() {
+            if (content.isNotBlank()) stepText = content.toString()
+            content.clear()
+            nextRound()
+            version++
+        }
+
+        @Synchronized
+        fun keepLastText() {
+            val last = stepText ?: return
+            if (content.isBlank()) { content.clear(); content.append(last); version++ }
+        }
 
         @Synchronized
         fun showStatus(s: String?) { if (status != s) { status = s; version++ } }
@@ -791,25 +875,42 @@ class ChatEngineImpl(
     /** Fait répondre le modèle dans [buffer], avec autant d'appels qu'il en faut (outils, contexte dépassé). */
     private suspend fun converse(
         key: String, chat: Chat, history: List<Message>, provider: Provider, requests: Requests, web: WebSession?, buffer: Buffer, outcome: Outcome,
+        edits: EditSession? = null,
     ) {
         var base = requests.first()
-        var useTools = web != null && modelInfo(chat.modelId)?.supportsTools != false && chat.modelId !in withoutTools
+        var useTools = (web != null || edits != null) && toolsWork(chat)
         // Modèle sans outils: résultats joints au dernier message, dans la requête seulement.
         var found: String? = null
         suspend fun searchFirst() {
             found = searchWithoutTools(key, chat, history, web!!, requests.roomForResults(emptyList(), 1), buffer::showStatus)
             buffer.showStatus(null)
         }
-        if (web != null && !useTools) searchFirst()
+        /** @return true si la demande était un changement, traité en entier. */
+        suspend fun goWithoutTools(): Boolean {
+            if (edits != null && editWithoutTools(key, chat, history, edits, outcome, buffer)) return true
+            if (web != null) searchFirst()
+            return false
+        }
+        if (!useTools && goWithoutTools()) return
 
         val extra = ArrayList<ApiMessage>()
         var round = 0
+        var webRounds = 0
         var trimmed = false
         var withReasoning = false
+        // Compte rendu des modifications déjà écrit: les étapes de relecture qui suivent ne s'affichent plus.
+        var reported = false
         while (true) {
-            val offer = web != null && useTools && round < WebSession.MAX_ROUNDS && !web.exhausted
+            val offerWeb = web != null && useTools && webRounds < WebSession.MAX_ROUNDS && !web.exhausted
+            val offerEdits = edits != null && useTools && !edits.exhausted
+            val offer = offerWeb || offerEdits
+            val tools = (if (offerWeb) web!!.specs else emptyList()) + (if (offerEdits) edits!!.specs else emptyList())
             val asked = found?.let { base.withWebResults(it) } ?: base
-            val request = requests.extend(asked, if (withReasoning) extra else extra.map { it.copy(reasoning = null) }, found.orEmpty().length, if (offer) web.specs else emptyList())
+            val request = requests.extend(asked, if (withReasoning) extra else extra.map { it.copy(reasoning = null) }, found.orEmpty().length, tools)
+                .let { r ->
+                    if (!offerEdits || !edits!!.asksChange) r
+                    else r.copy(params = r.params.copy(temperature = minOf(r.params.temperature ?: 1.0, EditSession.TEMPERATURE)))
+                }
             val content = StringBuilder()
             val reasoning = StringBuilder()
             var calls = emptyList<ToolCall>()
@@ -817,14 +918,16 @@ class ChatEngineImpl(
                 apis[provider].streamChat(key, request).collect { ev ->
                     when (ev) {
                         is StreamEvent.ReasoningDelta -> {
-                            buffer.showStatus(null)
+                            if (!reported) buffer.showStatus(null)
                             reasoning.append(ev.text)
                             buffer.appendReasoning(ev.text)
                         }
                         is StreamEvent.ContentDelta -> {
-                            buffer.showStatus(null)
                             content.append(ev.text)
-                            buffer.appendContent(ev.text)
+                            if (!reported) {
+                                buffer.showStatus(null)
+                                buffer.appendContent(ev.text)
+                            }
                         }
                         is StreamEvent.ToolCalls -> calls = ev.calls
                         is StreamEvent.Usage -> outcome.usage = ev
@@ -843,7 +946,8 @@ class ChatEngineImpl(
                     offer && round == 0 && e.refusesTools() -> {
                         withoutTools += chat.modelId
                         useTools = false
-                        searchFirst()
+                        base = requests.withoutTools(base)
+                        if (goWithoutTools()) return
                     }
                     // Certains modèles exigent leur réflexion entre deux appels d'outils.
                     extra.isNotEmpty() && !withReasoning && "reasoning" in e.message.orEmpty().lowercase() -> withReasoning = true
@@ -851,15 +955,91 @@ class ChatEngineImpl(
                 }
                 continue
             }
-            if (calls.isEmpty() || !offer) break
+            if (calls.isEmpty() || !offer) {
+                val review = if (offerEdits) edits!!.review(requests.roomForResults(extra, 1)) else null
+                if (review != null) {
+                    if (content.isNotBlank()) {
+                        extra += ApiMessage("assistant", content.toString())
+                        reported = true
+                    }
+                    extra += ApiMessage("user", review)
+                    edits!!.nextRound()
+                    if (!reported) buffer.restart()
+                    buffer.showStatus("Relecture des modifications…")
+                    continue
+                }
+                buffer.keepLastText()
+                break
+            }
             extra += ApiMessage(
                 "assistant", content.toString(), toolCalls = calls, reasoning = reasoning.toString(),
             )
-            val room = requests.roomForResults(extra, calls.size)
-            for (call in calls) extra += web.run(call, room, buffer::showStatus)
-            buffer.nextRound()
+            val editing = edits != null && calls.any { edits.handles(it.name) }
+            var room = requests.roomForResults(extra, calls.size)
+            if (editing && room < EditSession.COMFORT_CHARS) {
+                base = requests.lighten(base)
+                // Les anciens résultats peuvent être redemandés; les étapes récentes servent encore.
+                val old = extra.dropLast(1).indexOfLast { it.toolCalls.isNotEmpty() }
+                for (i in 0 until old) extra[i] = extra[i].let { if (it.toolCallId != null && it.content.length > 300) it.copy(content = REMOVED_RESULT) else it }
+                room = requests.roomForResults(extra, calls.size)
+            }
+            for (call in calls) {
+                extra += when {
+                    edits != null && edits.handles(call.name) -> edits.run(call, room, webRead = web?.trace != null, buffer::showStatus)
+                    web != null -> { web.run(call, room, buffer::showStatus) }
+                    else -> ApiMessage("tool", "Outil inconnu : ${call.name}.", toolCallId = call.id)
+                }
+            }
+            if (editing) edits!!.nextRound()
+            if (!editing) buffer.nextRound() else if (!reported) buffer.restart()
+            if (calls.any { edits == null || !edits.handles(it.name) }) webRounds++
             round++
         }
+    }
+
+    /**
+     * Demande de changement à un modèle sans outils: s'il confirme que c'en est une, [TextEditor] relit toute la conversation.
+     * @return false = simple question, à traiter comme d'habitude.
+     */
+    private suspend fun editWithoutTools(
+        key: String, chat: Chat, history: List<Message>, edits: EditSession, outcome: Outcome, buffer: Buffer,
+    ): Boolean {
+        val aside = history.takeLastWhile { it.id.isEmpty() }
+        val question = aside.lastOrNull()?.content.orEmpty()
+        if (!AsideText.mayAskChange(question, followUp = aside.size > 1)) return false
+        val earlier = aside.dropLast(1).takeLast(4)
+        // Une suite (« oui, fais-le ») ne se comprend qu'avec ce qui précède.
+        val request = if (earlier.isEmpty()) question else {
+            earlier.joinToString("\n") { (if (it.role == Role.USER) "Utilisateur : " else "IA : ") + it.content.take(3000) } + "\nUtilisateur, maintenant : " + question
+        }
+        val info = modelInfo(chat.modelId)
+        val api = apis[Provider.fromModelId(chat.modelId)]
+        val verdict = StringBuilder()
+        api.streamChat(
+            key,
+            auxiliaryRequest(
+                chat.modelId, info,
+                listOf(
+                    ApiMessage(
+                        "user",
+                        "Un utilisateur parle d'une conversation (ou d'une histoire) déjà écrite :\n<demande>\n$request\n</demande>\n\n" +
+                            "Demande-t-il de changer le texte des messages déjà écrits, ou pose-t-il seulement une question ou demande-t-il un avis ? " +
+                            "Réponds par un seul mot : CHANGER ou QUESTION.",
+                    ),
+                ),
+                GenParams(temperature = 0.0, maxTokens = 2000),
+            ),
+        ).collect { if (it is StreamEvent.ContentDelta) verdict.append(it.text) }
+        if ("CHANGER" !in verdict.toString().replace(CompactionText.THINK, "").uppercase()) return false
+        val editor = TextEditor(chat.modelId, info, chat.systemPromptText, contextLimit(chat.modelId), usageOf(chat, history).charsPerToken) {
+            api.streamChat(key, it)
+        }
+        val report = editor.edit(edits.desk, request, buffer::showStatus)
+        edits.partial = editor.partial
+        outcome.finishReason = "stop"
+        buffer.showStatus(null)
+        buffer.appendContent(report.ifBlank { if (edits.desk.changed.isEmpty()) "Je n'ai rien trouvé à changer." else "C'est fait." })
+        return true
     }
 
     private fun emptyAnswer(text: StreamingText, finishReason: String?): String? = when {
@@ -1000,6 +1180,7 @@ class ChatEngineImpl(
     }
 
     private companion object {
+        const val REMOVED_RESULT = "[Résultat retiré pour faire de la place. Refais l'appel si tu en as encore besoin.]"
         const val BUSY_MESSAGE = "Une réponse est déjà en cours dans cette conversation."
         const val NOTHING_TO_COMPACT = "Rien à compacter pour l'instant : les deux derniers échanges sont toujours gardés entiers."
     }

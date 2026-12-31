@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import app.fwchat.domain.AsideAsk
+import app.fwchat.domain.AsideEdits
 import app.fwchat.domain.AsideTurn
 import app.fwchat.domain.AsideUpdate
 import app.fwchat.domain.Role
@@ -72,6 +73,35 @@ class AsideUiTest {
         assertEquals("panne", asides.state.value!!.entries.last().result.error)
         asides.close()
         assertNull(asides.state.value)
+    }
+
+    @Test
+    fun stoppingAndSavingNeverOverlap() {
+        val engine = RecordingEngine()
+        val asides = AsideController(engine, CoroutineScope(Dispatchers.Unconfined))
+        fun ask() = asides.ask("retire") { turns -> AsideAsk("c", "m", null, turns, "retire") }
+        engine.asideReply = { flow { emit(update("").copy(pending = 2)); awaitCancellation() } }
+        ask()
+        asides.stop()
+        assertFalse(asides.state.value!!.running)
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        engine.asideReply = { a ->
+            flow {
+                assertTrue(a.mayApply())
+                gate.await()
+                emit(update("Fait").copy(edits = AsideEdits("b", 2)))
+            }
+        }
+        asides.ask("encore") { turns -> AsideAsk("c", "m", null, turns, "encore") }
+        asides.stop()
+        assertTrue("trop tard pour arreter", asides.state.value!!.running)
+        gate.complete(Unit)
+        assertEquals("b", asides.state.value!!.entries.last().result.edits!!.batchId)
+        assertFalse(asides.state.value!!.running)
+        var late = true
+        engine.asideReply = { a -> flow { gate.await(); asides.close(); late = a.mayApply() } }
+        asides.ask("fermee") { turns -> AsideAsk("c", "m", null, turns, "fermee") }
+        assertFalse(late)
     }
 
     @Test

@@ -29,8 +29,8 @@ fun List<Compaction>.placedOn(path: List<Message>): List<PlacedCompaction> {
     path.forEachIndexed { i, m -> index[m.id] = i }
     return mapNotNull { c ->
         val at = index[c.anchorMessageId] ?: return@mapNotNull null
-        // Un message résumé a été modifié sur place depuis: le résumé peut contredire le texte actuel.
-        val stale = (0..at).any { path[it].edited && path[it].updatedAt > c.updatedAt }
+        // Un message résumé a changé depuis (modifié, ou rétabli): le résumé peut contredire le texte actuel.
+        val stale = (0..at).any { path[it].updatedAt > c.updatedAt }
         PlacedCompaction(c, at, stale)
     }.sortedWith(compareBy({ it.anchorIndex }, { it.compaction.createdAt }))
 }

@@ -241,6 +241,22 @@ class FakeChatRepository : ChatRepository {
 
     override suspend fun selectSibling(messageId: String) = TODO()
     override suspend fun deleteSubtree(messageId: String) = TODO()
+    val batches = mutableListOf<app.fwchat.domain.EditBatch>()
+    override suspend fun applyEdits(chatId: String, request: String, partial: Boolean, edits: List<app.fwchat.domain.PlannedEdit>): app.fwchat.domain.AppliedEdits {
+        writeError?.let { throw it }
+        val done = edits.filter { e ->
+            if (e.summary) { compactions.edit(e.targetId, e.after); return@filter true }
+            val m = messages[e.targetId]?.takeIf { it.content == e.before && it.status != MessageStatus.STREAMING } ?: return@filter false
+            messages[m.id] = m.copy(content = e.after, edited = true, updatedAt = now())
+            true
+        }
+        val batch = app.fwchat.domain.EditBatch(
+            nextId("b"), chatId, request, now(), partial,
+            done.map { app.fwchat.domain.MessageEdit(nextId("e"), it.targetId, it.summary, it.before, it.after, app.fwchat.domain.EditState.ACTIVE) },
+        ).takeIf { done.isNotEmpty() }
+        batch?.let { batches += it }
+        return app.fwchat.domain.AppliedEdits(batch, edits.size - done.size)
+    }
     override suspend fun recoverInterrupted() {
         recoverCalls++
         messages.keys.toList().forEach { id ->

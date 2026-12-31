@@ -26,6 +26,25 @@ répond en connaissant toute la conversation. `/btw` seul ouvre la feuille vide.
 - **Copier** ou **Insérer dans le message** récupère la réponse. Ton brouillon et ses images restent en place.
 - Une question à part consomme des tokens comme un message normal.
 
+### Faire corriger la conversation
+
+Demande un changement dans `/btw`, et l'IA modifie elle-même les messages déjà écrits, les siens comme les tiens, sans rien
+régénérer : « ce personnage ne doit pas fumer, enlève-le partout », « la chronologie n'est pas claire, corrige-la ».
+
+- Elle parcourt toute la conversation, y compris le début compacté et son résumé, puis relit ses changements. Compte de quelques
+  secondes à une minute ou deux, et davantage de tokens qu'une question.
+- Tout s'enregistre d'un coup, à la fin. Si tu arrêtes, si tu fermes la feuille ou en cas d'erreur, rien n'est modifié.
+- La carte de résultat dit combien de messages ont changé. **Voir** montre l'ancien texte barré et le nouveau surligné ;
+  touche le titre d'un message pour y aller. **Annuler** remet tout, **Rétablir** un seul message.
+- Plus tard, menu **⋮ › Annuler les modifications de /btw** : les 20 dernières demandes du chat y restent, même après avoir
+  quitté l'app.
+- Si un message a encore changé depuis, il n'est pas écrasé : l'app te le dit et propose **Rétablir quand même**.
+- Pendant une réponse dans le chat, les changements attendent qu'elle soit finie. Cette réponse-là n'est pas modifiée.
+- Seule la branche affichée est modifiée. Les images, les réflexions et les sources ne changent jamais.
+- Relis le résultat : un petit modèle peut oublier une allusion ou écrire une phrase maladroite. Sur une très longue conversation,
+  l'app te prévient si tout n'a pas été relu.
+- L'historique d'annulation ne suit ni les copies de chat (fork) ni les sauvegardes ; les textes corrigés, si.
+
 ## Chercher sur le web
 
 Le **globe** à gauche du champ active la recherche web, pour tous les chats, jusqu'à ce que tu le désactives.

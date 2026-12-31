@@ -174,6 +174,10 @@ class MemChatRepo(val log: MutableList<String> = mutableListOf()) : ChatReposito
     override suspend fun editCompaction(id: String, summary: String) = compactions.edit(id, summary)
     override suspend fun deleteCompaction(id: String) = compactions.delete(id)
 
+    val undos = mutableListOf<Pair<List<String>, Boolean>>()
+    var undoResult = app.fwchat.domain.UndoResult(1, emptyList())
+    override suspend fun undoEdits(editIds: List<String>, force: Boolean) = undoResult.also { undos += editIds to force }
+
     override suspend fun recoverInterrupted() = Unit
     override suspend fun cleanImages() = Unit
     override suspend fun exportBackup(out: java.io.OutputStream) = Unit
