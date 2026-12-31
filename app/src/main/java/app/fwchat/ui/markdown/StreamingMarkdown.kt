@@ -130,6 +130,9 @@ class MarkdownBlocksLoader(
         return null
     }
 
+    /** Comme [blocks], sans rien demander si ce n'est pas prêt. */
+    fun ready(key: Any, text: String): List<MdBlock>? = cache.cachedBlocks(key, text)
+
     /** Demande le parse (sans lire d'état) ; sans effet s'il est déjà en cours pour ce texte. */
     fun prefetch(key: Any, text: String) {
         val running = inFlight[key]

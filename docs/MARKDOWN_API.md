@@ -124,16 +124,23 @@ Points importants :
 
 ### Sélection de texte
 
-Un `SelectionContainer` ne copie que les items composés d'une `LazyColumn` : la sélection ne pouvait ni traverser les
-paragraphes, ni survivre au défilement. Il n'y en a donc plus dans les messages.
+Une seule `TextSelectionArea` (`TextSelection.kt`) entoure toute la `LazyColumn` ; un conteneur par bloc enfermerait la sélection
+dans son paragraphe. Poignées, barre système, défilement au bord et éléments retenus hors écran viennent du `SelectionContainer`
+de Compose (foundation 1.12). Autour :
 
-- `selectable = true` pose une `SelectableArea` : l'appui long retrouve le caractère sous le doigt et appelle `LocalSelectText`
-  avec une `SelectionRequest` (sans ce CompositionLocal, l'appui long est sans effet). Rien n'est consommé avant la fin de
-  l'appui : liens, boutons et défilement gardent leurs gestes.
-- `SelectionDoc` construit le texte lisible du message entier et la position de chaque morceau affiché, reconnu par
-  **identité** d'instance : passer à `SelectionRequest.blocks` les blocs réellement affichés.
-- `SelectionDialog` (`ui/chat/SelectionView.kt`) l'affiche dans un `TextView` natif et simule l'appui long pour obtenir poignées
-  et barre système. Pas de `PrecomputedText` : `TextLine` y calcule de fausses positions de caractères (Android 15).
+- **Copie** : chaque `SelectableText` porte, en annotations, ce qui le sépare du texte précédent et sa puce (`CopyAs`). Le
+  presse-papiers reçoit donc le même texte lisible que `SelectionDoc`, pas des lignes collées.
+- **Le reste n'est pas sélectionnable** : tout `Text` de la zone l'est par défaut, les boutons et libellés sont dans
+  `DisableSelection` (`selectable = false` pour du markdown).
+- **Réponse en cours** : `MessageList` fige le texte affiché et le suivi du bas tant que `TextSelection.active` ; un `Text` qui
+  change perd sa sélection. Un message vu en direct garde ensuite un item par bloc, mêmes clés, pour la même raison.
+- **Liens et marges** : l'appui long y est complété à la main (`missedAt`), Compose ne le voit pas.
+- « Tout sélectionner » est retiré de la barre : il ne prendrait que les items composés.
+- Coût : Compose recalcule à chaque image la place de chaque texte sélectionné. Au-delà d'une centaine de paragraphes
+  sélectionnés, le défilement ralentit.
+
+`SelectionDialog` (`ui/chat/SelectionView.kt`), ouvert par ⋮, affiche le message entier (`SelectionRequest`) dans un `TextView`
+natif. Pas de `PrecomputedText` : `TextLine` y calcule de fausses positions de caractères (Android 15).
 
 ### Parse hors thread principal
 

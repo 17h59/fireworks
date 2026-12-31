@@ -115,6 +115,8 @@ import app.fwchat.domain.shortModelName
 import app.fwchat.ui.common.CostBadge
 import app.fwchat.ui.markdown.LocalSelectText
 import app.fwchat.ui.markdown.SelectionRequest
+import app.fwchat.ui.markdown.TextSelection
+import app.fwchat.ui.markdown.clearsSelectionOutside
 import app.fwchat.ui.common.ModelPickerSheet
 import app.fwchat.ui.common.PromptPickerSheet
 import kotlinx.coroutines.flow.first
@@ -337,12 +339,17 @@ fun ChatScreen(
     // Retour pendant une édition: annule l'édition (au lieu de quitter le chat).
     BackHandler(enabled = editing) { vm.cancelEdit() }
 
-    val showDownButton by remember { derivedStateOf { !following.value && listState.canScrollForward } }
 
     val selectText = remember(vm) { { request: SelectionRequest -> vm.selection.value = request } }
 
+    val textSelection = remember(chatId) { TextSelection() }
+    // Le suivi du bas attend pendant une sélection: le bouton aussi doit alors se montrer.
+    val showDownButton by remember(textSelection) {
+        derivedStateOf { (!following.value || textSelection.active) && listState.canScrollForward }
+    }
+
     Scaffold(
-        modifier = modifier,
+        modifier = modifier.clearsSelectionOutside(textSelection),
         containerColor = MaterialTheme.colorScheme.background,
         // Les insets du bas (clavier, barre de navigation) sont gérés par le composer lui-même.
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -443,6 +450,7 @@ fun ChatScreen(
                             following = following,
                             modifier = Modifier.fillMaxSize().alpha(if (positioned) 1f else 0f),
                             contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
+                            selection = textSelection,
                         )
                         if (ui.thread.isEmpty() && ui.loaded) {
                             EmptyState(ui, Modifier.align(Alignment.Center))
@@ -565,7 +573,7 @@ fun ChatScreen(
         )
     }
     aside?.let { state ->
-        CompositionLocalProvider(LocalSelectText provides selectText) { AsideSheet(state, asideActions) }
+        AsideSheet(state, asideActions)
     }
     val selection by vm.selection.collectAsStateWithLifecycle()
     selection?.let { request ->

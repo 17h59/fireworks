@@ -66,8 +66,7 @@ fun rememberMarkdownBlocks(text: String, streaming: Boolean = false, resetKey: A
  *
  * @param key préfixe unique par message (ex. `"msg-${id}"`).
  * @param style obtenu par [rememberMarkdownStyle] (à créer UNE fois, hors du lambda de la LazyColumn) ; null = défaut.
- * @param selectable true : un appui long ouvre le message entier dans la vue de sélection ([LocalSelectText]).
- * @param source ce que l'appui long ouvre ; par défaut [blocks]. Pour un message en cours, tout le texte déjà reçu.
+ * @param selectable false : hors de la sélection de la [TextSelectionArea] qui entoure la liste.
  * @param lastBlockSlices nombre maximal de tranches émises pour le DERNIER bloc de [blocks] (voir [lazySliceCount]) ;
  *   0 = aucune. Sert au streaming : un gros bloc encore ouvert n'émet que ses tranches déjà complètes
  *   (le reste est rendu à part par [MarkdownTail]). Les clés restent celles du rendu final.
@@ -79,12 +78,11 @@ fun LazyListScope.markdownItems(
     modifier: Modifier = Modifier,
     selectable: Boolean = true,
     lastBlockSlices: Int = Int.MAX_VALUE,
-    source: () -> SelectionRequest = { SelectionRequest.blocks(blocks) },
 ) {
-    val select = source.takeIf { selectable }
     for (index in blocks.indices) {
         val block = blocks[index]
         val k = "$key:$index"
+        val copy = CopyAs().block(blocks, index)
         val limit = if (index == blocks.lastIndex) lastBlockSlices else Int.MAX_VALUE
         if (limit <= 0) continue
         when (block) {
@@ -95,16 +93,16 @@ fun LazyListScope.markdownItems(
                     val last = c == chunks.lastIndex
                     item(key = if (chunks.size == 1) k else "$k:$c", contentType = "md:p") {
                         val st = style ?: rememberMarkdownStyle()
-                        Frame(select, modifier, bottom = if (last) st.blockSpacing else 0.dp) {
-                            MdParagraphView(inl, st)
+                        Frame(selectable, modifier, bottom = if (last) st.blockSpacing else 0.dp) {
+                            MdParagraphView(inl, st, copy = block.chunkCopy(c, copy))
                         }
                     }
                 }
             }
             is MdHeading -> item(key = k, contentType = "md:h") {
                 val st = style ?: rememberMarkdownStyle()
-                Frame(select, modifier, top = if (index > 0) st.headingTopSpacing else 0.dp, bottom = st.blockSpacing) {
-                    MdHeadingView(block, st)
+                Frame(selectable, modifier, top = if (index > 0) st.headingTopSpacing else 0.dp, bottom = st.blockSpacing) {
+                    MdHeadingView(block, st, copy = copy)
                 }
             }
             is MdCodeBlock -> {
@@ -116,15 +114,15 @@ fun LazyListScope.markdownItems(
                     val last = c >= n - 1
                     item(key = if (n <= 1) k else "$k:$c", contentType = "md:code") {
                         val st = style ?: rememberMarkdownStyle()
-                        Frame(select, modifier, bottom = if (last) st.blockSpacing else 0.dp) {
-                            MdCodeView(block, from, to, st)
+                        Frame(selectable, modifier, bottom = if (last) st.blockSpacing else 0.dp) {
+                            MdCodeView(block, from, to, st, copy = copy)
                         }
                     }
                 }
             }
             is MdMathBlock -> item(key = k, contentType = "md:math") {
                 val st = style ?: rememberMarkdownStyle()
-                Frame(select, modifier, bottom = st.blockSpacing) { MdMathView(block, st) }
+                Frame(selectable, modifier, bottom = st.blockSpacing) { MdMathView(block, st, copy = copy) }
             }
             is MdList -> {
                 val items = block.items
@@ -133,7 +131,7 @@ fun LazyListScope.markdownItems(
                     item(key = "$k:$i", contentType = "md:li") {
                         val st = style ?: rememberMarkdownStyle()
                         val gap = if (last) st.blockSpacing else if (block.tight) st.tightSpacing else st.blockSpacing - 2.dp
-                        Frame(select, modifier, bottom = gap) { MdListItemView(block, i, items[i], st, 0) }
+                        Frame(selectable, modifier, bottom = gap) { MdListItemView(block, i, items[i], st, 0, copy = copy) }
                     }
                 }
             }
@@ -144,10 +142,10 @@ fun LazyListScope.markdownItems(
                     item(key = "$k:$i", contentType = "md:q") {
                         val st = style ?: rememberMarkdownStyle()
                         // la barre couvre l'espace entre blocs (continuité) mais pas l'espacement final
-                        Frame(select, modifier, bottom = if (last) st.blockSpacing else 0.dp) {
+                        Frame(selectable, modifier, bottom = if (last) st.blockSpacing else 0.dp) {
                             QuoteFrame(st, bottomInset = 0.dp) {
                                 Box(Modifier.padding(bottom = if (last) 0.dp else st.blockSpacing / 2)) {
-                                    MdBlockContent(children[i], st, 0)
+                                    MdBlockContent(children[i], st, 0, copy = copy.block(children, i))
                                 }
                             }
                         }
@@ -163,15 +161,15 @@ fun LazyListScope.markdownItems(
                     val last = c >= n - 1
                     item(key = if (n <= 1) k else "$k:$c", contentType = "md:table") {
                         val st = style ?: rememberMarkdownStyle()
-                        Frame(select, modifier, bottom = if (last) st.blockSpacing else 0.dp) {
-                            MdTableView(block, from, to, showHeader = c == 0, style = st)
+                        Frame(selectable, modifier, bottom = if (last) st.blockSpacing else 0.dp) {
+                            MdTableView(block, from, to, showHeader = c == 0, style = st, copy = copy)
                         }
                     }
                 }
             }
             MdRule -> item(key = k, contentType = "md:hr") {
                 val st = style ?: rememberMarkdownStyle()
-                Frame(select, modifier, bottom = st.blockSpacing) { MdRuleView(st) }
+                Frame(selectable, modifier, bottom = st.blockSpacing) { MdRuleView(st) }
             }
         }
     }
@@ -208,7 +206,7 @@ fun MarkdownTail(
         when (block) {
             is MdParagraph -> {
                 val chunks = block.chunks
-                for (c in from until chunks.size) MdParagraphView(chunks[c], style)
+                for (c in from until chunks.size) MdParagraphView(chunks[c], style, copy = block.chunkCopy(c, CopyAs()))
             }
             is MdCodeBlock -> {
                 val lines = block.lineStarts.size
@@ -229,7 +227,7 @@ fun MarkdownTail(
                 Column {
                     for (i in from until block.blocks.size) {
                         Box(Modifier.padding(bottom = if (i == block.blocks.lastIndex) 0.dp else style.blockSpacing / 2)) {
-                            MdBlockContent(block.blocks[i], style, 0)
+                            MdBlockContent(block.blocks[i], style, 0, copy = CopyAs().block(block.blocks, i))
                         }
                     }
                 }
@@ -239,18 +237,19 @@ fun MarkdownTail(
     }
 }
 
+/** Morceau [c] d'un paragraphe géant: un saut de ligne a pu être absorbé par la découpe. */
+private fun MdParagraph.chunkCopy(c: Int, copy: CopyAs): CopyAs =
+    if (c == 0) copy else CopyAs(if (chunkAbsorbedBreak(c)) "\n" else "")
+
 @Composable
 private fun Frame(
-    select: (() -> SelectionRequest)?,
+    selectable: Boolean,
     modifier: Modifier,
     top: Dp = 0.dp,
     bottom: Dp = 0.dp,
     content: @Composable () -> Unit,
 ) {
-    val body: @Composable () -> Unit = {
-        Box(modifier.padding(top = top, bottom = bottom)) { content() }
-    }
-    if (select != null) SelectableArea(select) { body() } else body()
+    SelectableIf(selectable) { Box(modifier.padding(top = top, bottom = bottom)) { content() } }
 }
 
 /**
@@ -262,7 +261,7 @@ private fun Frame(
  * @param maxLines si fini : aperçu des [maxLines] PREMIÈRES lignes (un seul `Text(maxLines, Ellipsis)` sur le début
  *   du texte aplati : ne peut pas déborder de sa boîte et ne dépend que du début, donc fixe pendant le streaming).
  * @param color couleur du texte (Unspecified = couleur de contenu courante).
- * @param selectable true : un appui long ouvre le texte entier dans la vue de sélection ([LocalSelectText]).
+ * @param selectable true : sélectionnable dans la [TextSelectionArea] qui l'entoure, s'il y en a une.
  */
 @Composable
 fun MarkdownText(
@@ -292,7 +291,7 @@ fun MarkdownText(
         }
     }
     Box(modifier) {
-        if (selectable) SelectableArea({ SelectionRequest.blocks(all) }) { content() } else content()
+        SelectableIf(selectable, content)
     }
 }
 
@@ -306,9 +305,7 @@ private fun MarkdownPreview(all: List<MdBlock>, style: MarkdownStyle, maxLines: 
     val uriHandler = LocalUriHandler.current
     val head = remember(all, maxLines) { previewBlocks(all, maxLines) }
     val annotated = remember(head, style, uriHandler) { previewAnnotated(head, style, uriHandler) }
-    PressableText(annotated, style.body, maxLines = maxLines, overflow = TextOverflow.Ellipsis) { at ->
-        SelectionPosition.AfterVisible(annotated.text.substring(0, at).count { !it.isWhitespace() })
-    }
+    SelectableText(annotated, style.body, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 }
 
 /** Ne garde que les blocs nécessaires pour remplir environ [maxLines] lignes (évite de composer tout un long texte). */

@@ -89,13 +89,13 @@ internal fun SelectionScreen(request: SelectionRequest, onCopyAll: (String) -> B
     var all by remember(request) { mutableStateOf<String?>(null) }
     LaunchedEffect(view, request, palette) {
         view.text.applyPalette(palette)
-        val (built, text) = withContext(Dispatchers.Default) {
-            val built = request.build()
+        val (doc, text) = withContext(Dispatchers.Default) {
+            val doc = request.build()
             // Pas de PrecomputedText: sur Android 15, les positions des caractères y sont fausses, donc la sélection aussi.
-            built to built.doc.toSpannable(palette)
+            doc to doc.toSpannable(palette)
         }
-        view.text.show(text, built.offset)
-        all = built.doc.text
+        view.text.text = text
+        all = doc.text
     }
     Surface(Modifier.fillMaxSize(), color = colors.surface) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -138,8 +138,6 @@ internal class SelectionScrollView(context: Context) : ScrollView(context) {
 
 @SuppressLint("AppCompatCustomView") // pas d'AppCompat dans l'app
 internal class SelectionTextView(context: Context) : TextView(context) {
-    private var pending: Int? = null
-
     init {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
         setLineSpacing(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 5f, resources.displayMetrics), 1f)
@@ -161,72 +159,6 @@ internal class SelectionTextView(context: Context) : TextView(context) {
         runCatching {
             textSelectHandleLeft?.mutate()?.let { it.setTint(p.link); setTextSelectHandleLeft(it) }
             textSelectHandleRight?.mutate()?.let { it.setTint(p.link); setTextSelectHandleRight(it) }
-        }
-    }
-
-    /** Affiche [content]; avec [offset], y défile et sélectionne le mot, poignées et barre de copie comprises. */
-    fun show(content: Spannable, offset: Int?) {
-        text = content
-        pending = offset?.takeIf { it in content.indices }
-        tryPending()
-    }
-
-    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        super.onLayout(changed, left, top, right, bottom)
-        tryPending()
-    }
-
-    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
-        super.onWindowFocusChanged(hasWindowFocus)
-        tryPending()
-    }
-
-    /** Les poignées et la barre de copie exigent une vue posée, dans une fenêtre active. */
-    private fun tryPending() {
-        if (pending == null || !hasWindowFocus()) return
-        post {
-            val at = pending ?: return@post
-            // Tant que la hauteur est celle de l'ancien texte, l'appui viserait le mauvais endroit: on attend le prochain onLayout.
-            if (layout == null || isLayoutRequested || height < layout.height) return@post
-            pending = null
-            requestFocus()
-            val line = layout.getLineForOffset(at)
-            (parent as? ScrollView)?.let { it.scrollTo(0, totalPaddingTop + layout.getLineTop(line) - it.height / 3) }
-            post { pressAt(at) }
-        }
-    }
-
-    /**
-     * Appui long simulé sur le caractère [at]: seul moyen public d'obtenir à la fois la sélection du mot, les poignées et
-     * la barre du système. Si le système ne répond pas, le mot est au moins sélectionné.
-     */
-    private fun pressAt(at: Int) {
-        val layout = layout ?: return
-        val line = layout.getLineForOffset(at)
-        val left = layout.getPrimaryHorizontal(at)
-        val right = if (at + 1 < layout.getLineEnd(line)) layout.getPrimaryHorizontal(at + 1) else left
-        val x = (left + right) / 2 + totalPaddingLeft
-        val y = (layout.getLineTop(line) + layout.getLineBaseline(line)) / 2f + totalPaddingTop
-        val vibrate = isHapticFeedbackEnabled
-        isHapticFeedbackEnabled = false // déjà fait dans le chat
-        val now = SystemClock.uptimeMillis()
-        fun touch(action: Int) {
-            val event = MotionEvent.obtain(now, now, action, x, y, 0)
-            event.source = InputDevice.SOURCE_TOUCHSCREEN
-            onTouchEvent(event)
-            event.recycle()
-        }
-        touch(MotionEvent.ACTION_DOWN)
-        performLongClick(x, y)
-        touch(MotionEvent.ACTION_UP)
-        isHapticFeedbackEnabled = vibrate
-        val content = text as? Spannable ?: return
-        if (!hasSelection()) {
-            var start = at
-            var end = at + 1
-            while (start > 0 && content[start - 1].isLetterOrDigit()) start--
-            while (end < content.length && content[end].isLetterOrDigit()) end++
-            Selection.setSelection(content, start, end)
         }
     }
 }

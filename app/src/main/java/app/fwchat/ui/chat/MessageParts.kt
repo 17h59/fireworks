@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
@@ -73,11 +74,10 @@ import app.fwchat.ui.common.formatInt
 import app.fwchat.ui.markdown.MarkdownBlocksLoader
 import app.fwchat.ui.markdown.MarkdownStyle
 import app.fwchat.ui.markdown.MarkdownTail
+import app.fwchat.ui.markdown.CopyAs
 import app.fwchat.ui.markdown.LocalSelectText
 import app.fwchat.ui.markdown.MarkdownText
-import app.fwchat.ui.markdown.PressableText
-import app.fwchat.ui.markdown.SelectableArea
-import app.fwchat.ui.markdown.SelectionPosition
+import app.fwchat.ui.markdown.SelectableText
 import app.fwchat.ui.markdown.SelectionRequest
 import app.fwchat.domain.Role
 import androidx.compose.material.icons.outlined.SelectAll
@@ -137,12 +137,10 @@ internal fun LongUserPreview(text: String, style: MarkdownStyle, onExpand: () ->
     val preview = remember(text) { LongText.preview(text) + "…" }
     BubbleSurface(USER_BUBBLE_SHAPE, top = 12.dp, bottom = 2.dp, speaker = "Toi") {
         Column {
-            SelectableArea({ SelectionRequest.plain(text) }) {
-                PressableText(
-                    AnnotatedString(preview), style.body, maxLines = LongText.PREVIEW_LINES + 1, overflow = TextOverflow.Ellipsis,
-                ) { SelectionPosition.Absolute(it) }
-            }
-            TextButton(onClick = onExpand) { Text("Tout afficher (${formatInt(text.length)} caractères)") }
+            SelectableText(
+                remember(preview) { AnnotatedString(preview) }, style.body, maxLines = LongText.PREVIEW_LINES + 1, overflow = TextOverflow.Ellipsis,
+            )
+            DisableSelection { TextButton(onClick = onExpand) { Text("Tout afficher (${formatInt(text.length)} caractères)") } }
         }
     }
 }
@@ -151,8 +149,8 @@ internal fun LongUserPreview(text: String, style: MarkdownStyle, onExpand: () ->
 @Composable
 internal fun LongUserChunk(
     text: String, first: Boolean, last: Boolean, style: MarkdownStyle,
-    /** Message complet et place de [text] dedans. */
-    whole: String, start: Int,
+    /** Ce que la découpe a retiré devant [text]. */
+    separator: String,
     onCollapse: () -> Unit,
 ) {
     val shape = RoundedCornerShape(
@@ -166,10 +164,8 @@ internal fun LongUserChunk(
         speaker = if (first) "Toi" else null,
     ) {
         Column(Modifier.fillMaxWidth()) {
-            SelectableArea({ SelectionRequest.plain(whole) }) {
-                PressableText(AnnotatedString(text), style.body, Modifier.fillMaxWidth()) { SelectionPosition.Absolute(start + it) }
-            }
-            if (last) TextButton(onClick = onCollapse) { Text("Réduire") }
+            SelectableText(remember(text) { AnnotatedString(text) }, style.body, Modifier.fillMaxWidth(), copy = CopyAs(separator))
+            if (last) DisableSelection { TextButton(onClick = onCollapse) { Text("Réduire") } }
         }
     }
 }
@@ -207,7 +203,7 @@ internal fun LiveBody(entry: LiveEntry, streaming: State<Map<String, StreamingTe
     when {
         // Mêmes marges que le rendu final (haut 0, bas = espacement de bloc): pas de saut à la fin du flux.
         block != null -> Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = style.blockSpacing)) {
-            SelectableArea({ SelectionRequest.blocks(parts.blocks) }) { MarkdownTail(block = block, fromSlice = parts.liveFromSlice, style = style) }
+            MarkdownTail(block = block, fromSlice = parts.liveFromSlice, style = style)
         }
         status != null -> Unit
         (live?.reasoning).isNullOrEmpty() -> Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
@@ -218,7 +214,7 @@ internal fun LiveBody(entry: LiveEntry, streaming: State<Map<String, StreamingTe
         }
         else -> Unit // le bloc de réflexion montre déjà l'activité
     }
-    if (status != null) StatusLine(status)
+    if (status != null) DisableSelection { StatusLine(status) }
 }
 
 @Composable
@@ -605,7 +601,7 @@ internal fun LazyListScope.thinkingItems(
 }
 
 @Composable
-private fun ThinkingHeader(mode: ThinkingMode, thinking: Boolean, tokens: Int?, onToggle: () -> Unit) {
+private fun ThinkingHeader(mode: ThinkingMode, thinking: Boolean, tokens: Int?, onToggle: () -> Unit) = DisableSelection {
     val open = mode != ThinkingMode.COLLAPSED
     val description = if (open) "Replier la réflexion" else "Afficher la réflexion"
     val chevronRotation by animateFloatAsState(if (open) 180f else 0f, label = "thinking-chevron")
@@ -675,11 +671,15 @@ private fun ThinkingText(
 @Composable
 private fun ShowAllButton(reasoning: String, onClick: () -> Unit) {
     if (ThinkingStates.mayOverflowPreview(reasoning)) {
-        TextButton(onClick = onClick, modifier = Modifier.padding(start = 4.dp).testTag("thinking-show-all")) { Text("Tout afficher") }
+        DisableSelection {
+            TextButton(onClick = onClick, modifier = Modifier.padding(start = 4.dp).testTag("thinking-show-all")) { Text("Tout afficher") }
+        }
     }
 }
 
 @Composable
 private fun ShrinkButton(onClick: () -> Unit) {
-    TextButton(onClick = onClick, modifier = Modifier.padding(start = 4.dp).testTag("thinking-shrink")) { Text("Réduire") }
+    DisableSelection {
+        TextButton(onClick = onClick, modifier = Modifier.padding(start = 4.dp).testTag("thinking-shrink")) { Text("Réduire") }
+    }
 }

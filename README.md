@@ -26,7 +26,7 @@ paramètres de génération, raisonnement visible, coûts.
 - **Recherche web** : bouton globe à côté du champ (désactivé par défaut). L'IA cherche et lit des pages quand c'est utile,
   avec ses **sources** sous la réponse. Marche avec tous les services, même pour les modèles sans outils.
 - **Question à part** : `/btw ta question` interroge l'IA sur la conversation sans rien y ajouter, même pendant qu'elle répond.
-- **Sélection de texte** : un appui long ouvre le message entier avec le mot déjà sélectionné ; les poignées traversent les paragraphes.
+- **Sélection de texte** : appui long sur un mot, à même la conversation ; les poignées traversent paragraphes, listes, tableaux et code, et font défiler.
 - **Compteur de contexte** : tokens lus et écrits sous chaque réponse, et jauge de remplissage au-dessus du champ.
 - **Compactage** : quand un chat devient long, l'IA résume le début et garde les derniers échanges mot pour mot. Un mode
   **Histoire** conserve la trame, les personnages et le style. Automatique au plafond, ou plus tôt si tu l'actives.

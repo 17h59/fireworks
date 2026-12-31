@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,9 +40,10 @@ import app.fwchat.ui.markdown.MarkdownBlocksCache
 import app.fwchat.ui.markdown.MarkdownBlocksLoader
 import app.fwchat.ui.markdown.MarkdownStyle
 import app.fwchat.ui.markdown.MarkdownText
-import app.fwchat.ui.markdown.SelectionRequest
 import app.fwchat.ui.markdown.StreamStable
 import app.fwchat.ui.markdown.StreamingMarkdown
+import app.fwchat.ui.markdown.TextSelection
+import app.fwchat.ui.markdown.TextSelectionArea
 import app.fwchat.ui.markdown.markdownItems
 import app.fwchat.ui.markdown.rememberMarkdownBlocksCache
 import app.fwchat.ui.markdown.rememberMarkdownStyle
@@ -94,6 +97,7 @@ private data class FollowSignal(
     val lastEnd: Int,
     val viewport: Int,
     val canScrollForward: Boolean,
+    val paused: Boolean,
 )
 
 /**
@@ -140,9 +144,14 @@ internal class LiveMarkdowns(
     private val streaming: State<Map<String, StreamingText>>,
 ) {
     private val entries = HashMap<String, LiveEntry>()
+    private val seen = HashSet<String>()
+
+    /** Écrit sous nos yeux: garde ses items par bloc une fois fini, donc une sélection en cours. */
+    fun wasLive(id: String): Boolean = id in seen
 
     fun entry(m: Message): LiveEntry = entries.getOrPut(m.id) {
         val id = m.id
+        seen += id
         val fallback = m.content
         val md = StreamingMarkdown(cache.incremental(id, streaming = true))
         LiveEntry(id, fallback, md, md.stableState { streaming.value[id]?.content ?: fallback })
@@ -168,6 +177,9 @@ internal class LiveMarkdowns(
  *
  * Suivi du bas ([following]): tant qu'il est vrai, la vue colle au bas même quand le message en cours grandit.
  * Un geste de défilement vers le haut le désactive; il se réactive quand l'utilisateur revient en bas.
+ *
+ * Sélection ([selection]): une seule zone pour toute la liste. Tant que du texte est sélectionné, le suivi du bas attend et
+ * le message en cours reste affiché tel quel (un texte qui change perdrait sa sélection); il se rattrape ensuite.
  */
 @Composable
 internal fun MessageList(
@@ -178,7 +190,10 @@ internal fun MessageList(
     following: MutableState<Boolean>,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
+    selection: TextSelection = remember { TextSelection() },
 ) {
+    @Suppress("NAME_SHADOWING")
+    val streaming = remember(streaming, selection) { streaming.heldWhile { selection.active } }
     // Déplier / replier la réflexion est un geste de lecture: le bloc doit grandir VERS LE BAS à sa place. Si le suivi
     // du bas restait actif, il recollerait la vue au bas de la liste et le bloc semblerait s'étirer vers le haut.
     @Suppress("NAME_SHADOWING")
@@ -192,43 +207,62 @@ internal fun MessageList(
     // Messages utilisateur longs dépliés (état d'affichage local, lu par le lambda de la LazyColumn).
     val expanded = remember { mutableStateListOf<String>() }
 
-    val connection = rememberFollowBottom(listState, following)
+    val connection = rememberFollowBottom(listState, following) { selection.active }
 
-    LazyColumn(
-        state = listState,
-        modifier = modifier.nestedScroll(connection),
-        contentPadding = contentPadding,
-    ) {
-        // Parse des gros messages terminés: demandé du plus récent au plus ancien (le bas de l'écran d'abord).
-        for (k in ui.thread.indices.reversed()) {
-            val m = ui.thread[k].message
-            if (m.role == Role.ASSISTANT && !m.isLive() && m.content.length > SMALL_MESSAGE_CHARS && ui.editingMessageId != m.id) {
-                loader.blocks(m.id, m.content)
-            }
-        }
-        val liveIds = HashSet<String>()
-        ui.thread.forEachIndexed { index, ti ->
-            val m = ti.message
-            when (m.role) {
-                Role.USER -> userItems(ti, ui, callbacks, style, expanded)
-                Role.ASSISTANT -> {
-                    if (m.isLive() && ui.editingMessageId != m.id) liveIds.add(m.id)
-                    assistantItems(ti, ui, streaming, callbacks, style, thinkStyle, loader, live)
+    TextSelectionArea(selection, modifier) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.nestedScroll(connection),
+            contentPadding = contentPadding,
+        ) {
+            // Parse des gros messages terminés: demandé du plus récent au plus ancien (le bas de l'écran d'abord).
+            for (k in ui.thread.indices.reversed()) {
+                val m = ui.thread[k].message
+                if (m.role == Role.ASSISTANT && !m.isLive() && m.content.length > SMALL_MESSAGE_CHARS && ui.editingMessageId != m.id) {
+                    loader.blocks(m.id, m.content)
                 }
             }
-            ui.compaction?.takeIf { it.anchorIndex == index }?.let { c ->
-                item(key = "compaction:${c.compaction.id}", contentType = "compaction") {
-                    CompactionDivider(index + 1, c.stale, callbacks.onOpenCompaction)
+            val liveIds = HashSet<String>()
+            ui.thread.forEachIndexed { index, ti ->
+                val m = ti.message
+                when (m.role) {
+                    Role.USER -> userItems(ti, ui, callbacks, style, expanded)
+                    Role.ASSISTANT -> {
+                        if (m.isLive() && ui.editingMessageId != m.id) liveIds.add(m.id)
+                        assistantItems(ti, ui, streaming, callbacks, style, thinkStyle, loader, live)
+                    }
+                }
+                ui.compaction?.takeIf { it.anchorIndex == index }?.let { c ->
+                    plainItem(key = "compaction:${c.compaction.id}", contentType = "compaction") {
+                        CompactionDivider(index + 1, c.stale, callbacks.onOpenCompaction)
+                    }
                 }
             }
+            live.retain(liveIds)
         }
-        live.retain(liveIds)
     }
 }
 
-/** Suivi du bas de [listState] tant que [following] est vrai (voir [MessageList]). La connexion est à poser sur la liste. */
+/** Item sans texte à sélectionner: boutons, images, champs. */
+private fun LazyListScope.plainItem(key: String, contentType: String, content: @Composable LazyItemScope.() -> Unit) =
+    item(key = key, contentType = contentType) { DisableSelection { content() } }
+
+/** Dernière valeur lue avant que [held] devienne vrai, puis de nouveau la valeur courante. */
+private fun <T : Any> State<T>.heldWhile(held: () -> Boolean): State<T> {
+    var last: T? = null
+    return derivedStateOf { last?.takeIf { held() } ?: value.also { last = it } }
+}
+
+/**
+ * Suivi du bas de [listState] tant que [following] est vrai (voir [MessageList]) et que [paused] est faux. La connexion est à
+ * poser sur la liste.
+ */
 @Composable
-internal fun rememberFollowBottom(listState: LazyListState, following: MutableState<Boolean>): NestedScrollConnection {
+internal fun rememberFollowBottom(
+    listState: LazyListState,
+    following: MutableState<Boolean>,
+    paused: () -> Boolean = { false },
+): NestedScrollConnection {
     val connection = remember(following, listState) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -252,9 +286,22 @@ internal fun rememberFollowBottom(listState: LazyListState, following: MutableSt
                 lastEnd = (last?.offset ?: 0) + (last?.size ?: 0),
                 viewport = info.viewportEndOffset - info.viewportStartOffset,
                 canScrollForward = listState.canScrollForward,
+                paused = paused(),
             )
         }.collect { s ->
+            if (s.paused) return@collect
             if (following.value && s.total > 0 && s.canScrollForward) listState.scrollToBottom()
+        }
+    }
+
+    // Sélection étirée vers le haut: la liste a défilé sans le doigt dessus. La lecture reste là où elle est.
+    LaunchedEffect(listState, following) {
+        var from: Pair<Int, Int>? = null
+        snapshotFlow { paused() }.collect { selecting ->
+            val at = listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+            val start = from
+            if (start != null && listState.canScrollForward && compareValuesBy(at, start, { it.first }, { it.second }) < 0) following.value = false
+            from = at.takeIf { selecting }
         }
     }
 
@@ -276,13 +323,13 @@ private fun LazyListScope.userItems(
 ) {
     val m = ti.message
     if (ui.editingMessageId == m.id) {
-        item(key = "m:${m.id}:edit", contentType = "edit") {
+        plainItem(key = "m:${m.id}:edit", contentType = "edit") {
             EditBox(message = m, isUser = true, generating = ui.generating, cb = cb)
         }
         return
     }
     if (m.images.isNotEmpty()) {
-        item(key = "m:${m.id}:images", contentType = "images") {
+        plainItem(key = "m:${m.id}:images", contentType = "images") {
             MessageImages(m.images) { cb.onOpenImage(m.images, it) }
         }
     }
@@ -299,22 +346,19 @@ private fun LazyListScope.userItems(
     } else {
         // Texte complet: tranches paresseuses (une bulle découpée en items), jamais un seul Text géant.
         val chunks = LongText.chunks(m.content)
-        var next = 0
         for (c in chunks.indices) {
-            val start = next
-            next += chunks[c].length
             item(key = "m:${m.id}:user:$c", contentType = "user-chunk") {
                 LongUserChunk(
                     text = chunks[c].removeSuffix("\n"),
                     first = c == 0,
                     last = c == chunks.lastIndex,
-                    style = style, whole = m.content, start = start,
+                    style = style, separator = if (c == 0) "\n\n" else if (chunks[c - 1].endsWith('\n')) "\n" else "",
                     onCollapse = { expanded.remove(m.id) },
                 )
             }
         }
     }
-    item(key = "m:${m.id}:actions", contentType = "actions") {
+    plainItem(key = "m:${m.id}:actions", contentType = "actions") {
         ActionsBar(ti, assistant = false, generating = ui.generating, cb = cb)
     }
 }
@@ -350,7 +394,7 @@ private fun LazyListScope.assistantItems(
 
     // 2. Corps de la réponse
     if (editing) {
-        item(key = "m:${m.id}:edit", contentType = "edit") {
+        plainItem(key = "m:${m.id}:edit", contentType = "edit") {
             EditBox(message = m, isUser = false, generating = ui.generating, cb = cb)
         }
         return
@@ -365,7 +409,6 @@ private fun LazyListScope.assistantItems(
             style = style,
             modifier = Modifier.padding(horizontal = 16.dp),
             lastBlockSlices = stable.lastBlockSlices,
-            source = { SelectionRequest.blocks(entry.markdown.parts(streaming.value[m.id]?.content ?: entry.fallback).blocks) },
         )
         item(key = "m:${m.id}:live", contentType = "live") {
             LiveBody(entry, streaming, style)
@@ -380,11 +423,12 @@ private fun LazyListScope.assistantItems(
             style = style,
             modifier = Modifier.padding(horizontal = 16.dp),
             loader = loader,
+            wasLive = liveMarkdowns.wasLive(m.id),
         )
     }
 
     // 3. Pied: erreur / interruption / méta + actions
-    item(key = "m:${m.id}:foot", contentType = "foot") {
+    plainItem(key = "m:${m.id}:foot", contentType = "foot") {
         AssistantFooter(ti, ui.generating, cb)
     }
 }
@@ -400,8 +444,11 @@ internal fun LazyListScope.markdownBody(
     style: MarkdownStyle,
     modifier: Modifier,
     loader: MarkdownBlocksLoader,
+    wasLive: Boolean = false,
 ) {
-    if (text.length <= SMALL_MESSAGE_CHARS) {
+    val small = text.length <= SMALL_MESSAGE_CHARS
+    val blocks = if (!small) loader.blocks(cacheKey, text) else if (wasLive) loader.ready(cacheKey, text) else null
+    if (small && blocks == null) {
         item(key = key, contentType = "md:msg") {
             MarkdownText(
                 text = text,
@@ -413,11 +460,10 @@ internal fun LazyListScope.markdownBody(
         }
         return
     }
-    val blocks = loader.blocks(cacheKey, text)
     if (blocks != null) {
         markdownItems(key = key, blocks = blocks, style = style, modifier = modifier)
     } else {
-        item(key = "$key:wait", contentType = "md:wait") {
+        plainItem(key = "$key:wait", contentType = "md:wait") {
             Text(
                 text = text.take(PLACEHOLDER_CHARS) + "…",
                 style = style.body,

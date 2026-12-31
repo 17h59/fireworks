@@ -4,7 +4,6 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import app.fwchat.ui.markdown.SelectionDoc.Kind
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -66,41 +65,18 @@ class SelectionDocTest {
         assertTrue("\\frac{a}{b}" in doc("Soit \\(\\frac{a}{b}\\) ici").text)
     }
 
-    /** Chaque morceau affiche se retrouve a sa place, meme quand le texte se repete. */
+    /** Les morceaux d'un paragraphe geant se recollent sans perdre ni ajouter de saut de ligne. */
     @Test
-    fun aPressedPlaceIsFoundInTheWholeText() {
-        val blocks = parseMarkdown("Pareil ici\n\nPareil ici\n\n- Pareil ici\n\n| Pareil | ici |\n|--|--|\n| Pareil | ici |\n\n```\nPareil\nici\n```")
-        val d = SelectionDoc.of(blocks)
-        fun at(leaf: Any, offset: Int) = d.offsetOf(SelectionPosition.InLeaf(leaf, offset))!!
-        assertEquals(d.text.indexOf("ici", 15), at((blocks[1] as MdParagraph).inlines, 7))
-        val item = (blocks[2] as MdList).items[0].blocks[0] as MdParagraph
-        assertEquals(d.text.indexOf("• ") + 2, at(item.inlines, 0))
-        val table = blocks[3] as MdTable
-        assertEquals("ici", d.text.substring(at(table.rows[0][1], 0)).take(3))
-        assertTrue(at(table.rows[0][1], 0) > at(table.header[1], 0))
-        assertEquals(d.text.lastIndexOf("ici"), at(blocks[4], 7))
-        assertEquals("une espace vise un mot", d.text.indexOf("ici") - 2, at((blocks[0] as MdParagraph).inlines, 6))
-        assertNull(d.offsetOf(SelectionPosition.InLeaf(Any(), 0)))
-        assertEquals(d.text.indexOf("ici"), d.offsetOf(SelectionPosition.AfterVisible(6)))
-        assertNull(SelectionDoc.plain("").offsetOf(SelectionPosition.Absolute(0)))
-        assertEquals(2, SelectionDoc.plain("a b").offsetOf(SelectionPosition.Absolute(9)))
-    }
-
-    /** Le texte des morceaux est exactement celui dessine: les positions se correspondent un pour un. */
-    @Test
-    fun leavesMatchTheRenderedText() {
+    fun chunksGlueBackExactly() {
         val style = buildMarkdownStyle(lightColorScheme(), Typography(), androidx.compose.ui.text.TextStyle())
-        val long = (1..900).joinToString("\n") { "ligne **$it** avec du `texte` et des mots" }
-        for (md in listOf("a **b *c*** `d` [e](https://x.fr) ![f](https://x.fr) \\(g\\)\nh  \ni &amp; j", long, "mot ".repeat(5000))) {
+        val lines = (1..900).joinToString("\n") { "ligne **$it** avec du `texte` et des mots" }
+        val plainLines = (1..900).joinToString("\n") { "ligne $it avec des mots simples" }
+        for (md in listOf("a **b *c*** `d` [e](https://x.fr) ![f](https://x.fr) \\(g\\)\nh  \ni &amp; j", lines, plainLines, "mot ".repeat(5000))) {
             val p = parseMarkdown(md).single() as MdParagraph
-            val d = SelectionDoc.of(listOf(p))
-            assertEquals(buildInlineText(p.inlines, style, null).text, d.text)
-            for (chunk in p.chunks) {
-                val shown = buildInlineText(chunk, style, null).text
-                val k = shown.indexOfLast { !it.isWhitespace() }
-                val at = d.offsetOf(SelectionPosition.InLeaf(chunk, k))!!
-                assertEquals(shown.substring(maxOf(0, k - 20), k + 1), d.text.substring(maxOf(0, at - minOf(20, k)), at + 1))
+            val glued = p.chunks.indices.joinToString("") { c ->
+                (if (c > 0 && p.chunkAbsorbedBreak(c)) "\n" else "") + buildInlineText(p.chunks[c], style, null).text
             }
+            assertEquals(SelectionDoc.of(listOf(p)).text, glued)
         }
     }
 }

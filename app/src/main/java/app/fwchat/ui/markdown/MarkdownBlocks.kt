@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckBox
@@ -70,15 +71,21 @@ internal fun rememberInlineText(inlines: List<MdInline>, style: MarkdownStyle): 
 
 /** Rend un bloc de haut niveau ou imbriqué. [depth] = niveau d'imbrication de listes (choix de la puce). */
 @Composable
-internal fun MdBlockContent(block: MdBlock, style: MarkdownStyle, depth: Int = 0, modifier: Modifier = Modifier) {
+internal fun MdBlockContent(
+    block: MdBlock,
+    style: MarkdownStyle,
+    depth: Int = 0,
+    modifier: Modifier = Modifier,
+    copy: CopyAs = CopyAs(),
+) {
     when (block) {
-        is MdParagraph -> MdParagraphView(block.inlines, style, modifier)
-        is MdHeading -> MdHeadingView(block, style, modifier)
-        is MdCodeBlock -> MdCodeView(block, 0, block.lineStarts.size, style, modifier)
-        is MdMathBlock -> MdMathView(block, style, modifier)
-        is MdQuote -> MdQuoteView(block, style, depth, modifier)
-        is MdList -> MdListView(block, style, depth, modifier)
-        is MdTable -> MdTableView(block, 0, block.rows.size, true, style, modifier)
+        is MdParagraph -> MdParagraphView(block.inlines, style, modifier, copy)
+        is MdHeading -> MdHeadingView(block, style, modifier, copy)
+        is MdCodeBlock -> MdCodeView(block, 0, block.lineStarts.size, style, modifier, copy = copy)
+        is MdMathBlock -> MdMathView(block, style, modifier, copy)
+        is MdQuote -> MdQuoteView(block, style, depth, modifier, copy)
+        is MdList -> MdListView(block, style, depth, modifier, copy)
+        is MdTable -> MdTableView(block, 0, block.rows.size, true, style, modifier, copy)
         MdRule -> MdRuleView(style, modifier)
     }
 }
@@ -91,24 +98,28 @@ internal fun MdBlockColumn(
     depth: Int,
     spacing: Dp,
     modifier: Modifier = Modifier,
+    copy: CopyAs = CopyAs(),
+    /** Entre deux blocs dans le texte copié. */
+    copyGap: String = "\n\n",
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(spacing)) {
-        for (b in blocks) MdBlockContent(b, style, depth)
+        for (i in blocks.indices) MdBlockContent(blocks[i], style, depth, copy = copy.block(blocks, i, copyGap))
     }
 }
 
 @Composable
-internal fun MdParagraphView(inlines: List<MdInline>, style: MarkdownStyle, modifier: Modifier = Modifier) {
+internal fun MdParagraphView(inlines: List<MdInline>, style: MarkdownStyle, modifier: Modifier = Modifier, copy: CopyAs = CopyAs()) {
     if (inlines.isEmpty()) return
-    PressableText(rememberInlineText(inlines, style), style.body, modifier) { SelectionPosition.InLeaf(inlines, it) }
+    SelectableText(rememberInlineText(inlines, style), style.body, modifier, copy = copy)
 }
 
 @Composable
-internal fun MdHeadingView(block: MdHeading, style: MarkdownStyle, modifier: Modifier = Modifier) {
+internal fun MdHeadingView(block: MdHeading, style: MarkdownStyle, modifier: Modifier = Modifier, copy: CopyAs = CopyAs()) {
     if (block.inlines.isEmpty()) return
-    PressableText(
+    SelectableText(
         rememberInlineText(block.inlines, style), style.headings[(block.level - 1).coerceIn(0, 5)], modifier.semantics { heading() },
-    ) { SelectionPosition.InLeaf(block.inlines, it) }
+        copy = copy,
+    )
 }
 
 @Composable
@@ -132,6 +143,7 @@ internal fun MdCodeView(
     showHeader: Boolean = fromLine == 0,
     roundTop: Boolean = fromLine == 0,
     roundBottom: Boolean = toLine >= block.lineStarts.size,
+    copy: CopyAs = CopyAs(),
 ) {
     val text = remember(block, fromLine, toLine) { codeSlice(block, fromLine, toLine) }
     val shape: Shape = RoundedCornerShape(
@@ -151,13 +163,11 @@ internal fun MdCodeView(
                     .padding(start = 12.dp, end = 4.dp, top = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = block.language.orEmpty(),
-                    style = style.codeLabel,
-                    color = style.codeLabelColor,
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f),
-                )
+                Box(Modifier.weight(1f)) {
+                    DisableSelection {
+                        Text(text = block.language.orEmpty(), style = style.codeLabel, color = style.codeLabelColor, maxLines = 1)
+                    }
+                }
                 CopyButton(text = block.code, tint = style.codeLabelColor)
             }
         }
@@ -167,9 +177,10 @@ internal fun MdCodeView(
                 .padding(horizontal = 12.dp, vertical = if (showHeader) 4.dp else 8.dp)
                 .padding(bottom = if (showHeader) 6.dp else 0.dp),
         ) {
-            PressableText(AnnotatedString(text), style.code, softWrap = false) {
-                SelectionPosition.InLeaf(block, block.lineStarts[fromLine.coerceIn(0, block.lineStarts.lastIndex)] + it)
-            }
+            SelectableText(
+                remember(text) { AnnotatedString(text) }, style.code, softWrap = false,
+                copy = if (fromLine == 0) copy.raw() else CopyAs("\n"),
+            )
         }
     }
 }
@@ -218,20 +229,21 @@ private fun CopyButton(text: String, tint: androidx.compose.ui.graphics.Color) {
 }
 
 @Composable
-internal fun MdMathView(block: MdMathBlock, style: MarkdownStyle, modifier: Modifier = Modifier) {
+internal fun MdMathView(block: MdMathBlock, style: MarkdownStyle, modifier: Modifier = Modifier, copy: CopyAs = CopyAs()) {
     Box(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 2.dp)) {
-        PressableText(AnnotatedString(block.text), style.code.copy(fontSize = style.body.fontSize), softWrap = false) {
-            SelectionPosition.InLeaf(block, it)
-        }
+        SelectableText(
+            remember(block.text) { AnnotatedString(block.text) }, style.code.copy(fontSize = style.body.fontSize), softWrap = false,
+            copy = copy.raw(),
+        )
     }
 }
 
 // ------------------------------------------------------------------ citations
 
 @Composable
-internal fun MdQuoteView(block: MdQuote, style: MarkdownStyle, depth: Int, modifier: Modifier = Modifier) {
+internal fun MdQuoteView(block: MdQuote, style: MarkdownStyle, depth: Int, modifier: Modifier = Modifier, copy: CopyAs = CopyAs()) {
     QuoteFrame(style, bottomInset = 0.dp, modifier = modifier) {
-        MdBlockColumn(block.blocks, style, depth, style.blockSpacing / 2)
+        MdBlockColumn(block.blocks, style, depth, style.blockSpacing / 2, copy = copy)
     }
 }
 
@@ -270,45 +282,58 @@ internal fun markerWidth(list: MdList): Dp {
 }
 
 @Composable
-internal fun MdListView(list: MdList, style: MarkdownStyle, depth: Int, modifier: Modifier = Modifier) {
+internal fun MdListView(list: MdList, style: MarkdownStyle, depth: Int, modifier: Modifier = Modifier, copy: CopyAs = CopyAs()) {
     val gap = if (list.tight) style.tightSpacing else style.blockSpacing - 2.dp
     Column(modifier, verticalArrangement = Arrangement.spacedBy(gap)) {
-        for (i in list.items.indices) MdListItemView(list, i, list.items[i], style, depth)
+        for (i in list.items.indices) MdListItemView(list, i, list.items[i], style, depth, copy = copy)
     }
 }
 
 /** Un item de liste : puce / numéro / case à cocher alignés sur la première ligne, puis son contenu. */
 @Composable
-internal fun MdListItemView(list: MdList, index: Int, item: MdListItem, style: MarkdownStyle, depth: Int, modifier: Modifier = Modifier) {
+internal fun MdListItemView(
+    list: MdList,
+    index: Int,
+    item: MdListItem,
+    style: MarkdownStyle,
+    depth: Int,
+    modifier: Modifier = Modifier,
+    copy: CopyAs = CopyAs(),
+) {
     val lineHeight = with(LocalDensity.current) { style.body.lineHeight.toDp() }
     Row(modifier) {
         Box(Modifier.width(markerWidth(list)).height(lineHeight), contentAlignment = Alignment.CenterStart) {
-            when {
-                item.checked != null -> Icon(
-                    imageVector = if (item.checked) Icons.Filled.CheckBox else Icons.Outlined.CheckBoxOutlineBlank,
-                    contentDescription = if (item.checked) "Fait" else "À faire",
-                    tint = style.markerColor,
-                    modifier = Modifier.size(18.dp),
-                )
-                list.ordered -> Text(
-                    text = "${list.start + index}.",
-                    style = style.body,
-                    color = style.markerColor,
-                    textAlign = TextAlign.End,
-                    maxLines = 1,
-                    modifier = Modifier.fillMaxWidth().padding(end = 6.dp),
-                )
-                else -> Text(
-                    text = BULLETS[depth % BULLETS.size],
-                    style = style.body,
-                    color = style.markerColor,
-                )
+            // La puce n'est pas sélectionnable: elle est ajoutée à la copie (CopyAs.lead).
+            DisableSelection {
+                when {
+                    item.checked != null -> Icon(
+                        imageVector = if (item.checked) Icons.Filled.CheckBox else Icons.Outlined.CheckBoxOutlineBlank,
+                        contentDescription = if (item.checked) "Fait" else "À faire",
+                        tint = style.markerColor,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    list.ordered -> Text(
+                        text = "${list.start + index}.",
+                        style = style.body,
+                        color = style.markerColor,
+                        textAlign = TextAlign.End,
+                        maxLines = 1,
+                        modifier = Modifier.fillMaxWidth().padding(end = 6.dp),
+                    )
+                    else -> Text(
+                        text = BULLETS[depth % BULLETS.size],
+                        style = style.body,
+                        color = style.markerColor,
+                    )
+                }
             }
         }
         MdBlockColumn(
             item.blocks, style, depth + 1,
             spacing = if (list.tight) 2.dp else style.blockSpacing / 2,
             modifier = Modifier.weight(1f),
+            copy = copy.item(list, index, depth),
+            copyGap = if (list.tight) "\n" else "\n\n",
         )
     }
 }
@@ -328,6 +353,7 @@ internal fun MdTableView(
     showHeader: Boolean,
     style: MarkdownStyle,
     modifier: Modifier = Modifier,
+    copy: CopyAs = CopyAs(),
 ) {
     val uriHandler = LocalUriHandler.current
     val density = LocalDensity.current
@@ -359,6 +385,7 @@ internal fun MdTableView(
             for ((rowIdx, row) in cells.withIndex()) {
                 val isHeader = showHeader && rowIdx == 0
                 Row(Modifier.height(IntrinsicSize.Min)) {
+                    var skipped = 0
                     for (c in 0 until cols) {
                         val align = when (table.aligns[c]) {
                             MdAlign.Center -> TextAlign.Center
@@ -378,12 +405,15 @@ internal fun MdTableView(
                                 .padding(horizontal = 8.dp, vertical = 5.dp),
                         ) {
                             val t = row.getOrNull(c)
-                            if (t != null && t.isNotEmpty()) {
-                                val cell = (if (isHeader) table.header else table.rows[fromRow + rowIdx - (if (showHeader) 1 else 0)])[c]
-                                PressableText(
+                            if (!t.isNullOrEmpty()) {
+                                SelectableText(
                                     t, if (isHeader) style.table.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) else style.table,
                                     Modifier.fillMaxWidth(), textAlign = align,
-                                ) { SelectionPosition.InLeaf(cell, it) }
+                                    copy = (if (fromRow == 0) copy else CopyAs("\n")).cell(rowIdx == 0, c, skipped),
+                                )
+                                skipped = 0
+                            } else {
+                                skipped++
                             }
                         }
                     }

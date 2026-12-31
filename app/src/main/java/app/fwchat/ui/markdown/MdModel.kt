@@ -47,6 +47,15 @@ data class MdParagraph(val inlines: List<MdInline>) : MdBlock() {
     @Transient private var chunksCache: List<List<MdInline>>? = null
     internal val chunks: List<List<MdInline>>
         get() = chunksCache ?: splitInlinesForLazy(inlines, PARAGRAPH_CHUNK_CHARS).also { chunksCache = it }
+
+    /** Le morceau [c] (> 0) commençait à la ligne: la découpe a absorbé le saut. */
+    internal fun chunkAbsorbedBreak(c: Int): Boolean {
+        val first = chunks[c].firstOrNull() ?: return false
+        val at = inlines.indexOfFirst { it === first || (it is MdText && first is MdText && it.text.length > first.text.length && it.text.startsWith(first.text)) }
+        if (at <= 0) return false
+        val before = inlines[at - 1]
+        return (before === MdSoftBreak || before === MdLineBreak) && chunks[c - 1].last() !== before
+    }
 }
 
 data class MdHeading(val level: Int, val inlines: List<MdInline>) : MdBlock()

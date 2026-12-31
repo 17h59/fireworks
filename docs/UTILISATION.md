@@ -28,7 +28,8 @@ répond en connaissant toute la conversation. `/btw` seul ouvre la feuille vide.
 
 ## Chercher sur le web
 
-Le **globe** à gauche du champ active la recherche web, pour tous les chats, jusqu'à ce que tu le désactives.
+Le **globe** à gauche du champ active la recherche web, pour tous les chats, jusqu'à ce que tu le désactives. Il s'efface, comme le bouton
+image, pendant que tu écris ; ferme le clavier pour les retrouver.
 
 - L'IA décide elle-même quand chercher et quelles pages lire (six appels au plus par réponse). L'avancement s'affiche dans la
   réponse : « Recherche : … », « Lecture : … ». **■** arrête tout et garde le texte déjà écrit.
@@ -73,10 +74,13 @@ Le bouton image apparaît à gauche du champ quand le modèle du chat lit les im
 
 ## Sélectionner du texte
 
-Appuie longuement sur un mot, dans n'importe quel message, une réflexion ou une réponse `/btw` : le message entier s'ouvre au
-même endroit, le mot déjà sélectionné. Étire les poignées aussi loin que tu veux, puis copie, partage ou traduis avec la barre
-d'Android. **Tout copier** prend tout le texte, sans les symboles markdown. La même vue s'ouvre depuis ⋮ → **Sélectionner le texte**.
-Pendant une réponse, tu sélectionnes le texte déjà arrivé.
+Appuie longuement sur un mot, dans n'importe quel message, une réflexion dépliée ou une réponse `/btw`. Étire les poignées à
+travers les paragraphes, les listes, les tableaux et le code, puis copie, partage ou traduis avec la barre d'Android.
+
+- Une poignée tirée au-delà du haut ou du bas de la liste la fait défiler. La sélection reste quand tu fais défiler toi-même.
+- Touche ailleurs ou fais retour pour l'effacer.
+- Pendant une réponse, l'affichage du texte attend tant que tu sélectionnes, puis rattrape son retard. Rien n'est perdu.
+- Pour prendre un message très long d'un coup : ⋮ → **Sélectionner le texte** l'ouvre en plein écran, avec **Tout copier**.
 
 ## Le raisonnement
 

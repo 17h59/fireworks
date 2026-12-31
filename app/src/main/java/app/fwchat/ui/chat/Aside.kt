@@ -31,11 +31,13 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -53,6 +55,8 @@ import app.fwchat.domain.AsideUpdate
 import app.fwchat.domain.ChatEngine
 import app.fwchat.domain.StreamingText
 import app.fwchat.ui.markdown.MarkdownText
+import app.fwchat.ui.markdown.TextSelection
+import app.fwchat.ui.markdown.TextSelectionArea
 import app.fwchat.ui.markdown.rememberMarkdownStyle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -153,7 +157,8 @@ internal fun AsideContent(state: AsideState, actions: AsideActions) {
     val focus = remember { FocusRequester() }
     val listState = rememberLazyListState()
     val following = rememberSaveable { mutableStateOf(true) }
-    val connection = rememberFollowBottom(listState, following)
+    val selected = remember { mutableStateOf<TextSelection?>(null) }
+    val connection = rememberFollowBottom(listState, following) { selected.value?.active == true }
     val style = rememberMarkdownStyle()
     LaunchedEffect(Unit) {
         // `/btw` seul: prêt à écrire. Avec une question, le clavier cacherait la réponse.
@@ -187,7 +192,7 @@ internal fun AsideContent(state: AsideState, actions: AsideActions) {
             items(state.entries, key = { it.id }) { entry ->
                 Column(Modifier.fillMaxWidth()) {
                     UserBubble(entry.question, style)
-                    AsideAnswer(entry, last = entry === state.entries.last(), style, actions)
+                    AsideAnswer(entry, last = entry === state.entries.last(), style, actions, selected)
                 }
             }
         }
@@ -232,7 +237,14 @@ private object KeepSheet : NestedScrollConnection {
 }
 
 @Composable
-private fun AsideAnswer(entry: AsideEntry, last: Boolean, style: app.fwchat.ui.markdown.MarkdownStyle, actions: AsideActions) {
+private fun AsideAnswer(
+    entry: AsideEntry,
+    last: Boolean,
+    style: app.fwchat.ui.markdown.MarkdownStyle,
+    actions: AsideActions,
+    /** Réponse où du texte est sélectionné: le suivi du bas attend. */
+    selected: MutableState<TextSelection?>,
+) {
     val result = entry.result
     val answer = result.text.content
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -242,10 +254,17 @@ private fun AsideAnswer(entry: AsideEntry, last: Boolean, style: app.fwchat.ui.m
     )
     if (result.omitted) note("Conversation trop longue : son début n'a pas été lu pour cette question.")
     if (answer.isNotEmpty()) {
-        MarkdownText(
-            text = answer, style = style, streaming = entry.running, resetKey = entry.id, selectable = true,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-        )
+        val selection = remember { TextSelection() }
+        // Une nouvelle sélection prend le focus: celle d'une autre réponse s'efface.
+        LaunchedEffect(selection) {
+            snapshotFlow { selection.active }.collect { active -> if (active) selected.value = selection else if (selected.value === selection) selected.value = null }
+        }
+        TextSelectionArea(selection) {
+            MarkdownText(
+                text = answer, style = style, streaming = entry.running, resetKey = entry.id, selectable = true,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+        }
     }
     if (entry.running) {
         val status = result.text.status ?: if (answer.isEmpty()) "Réflexion…" else null
